@@ -4,8 +4,10 @@
 /// Todos os seletores e o layout de colunas abaixo foram confirmados contra
 /// o site real em 2026-10-01/02. Importante: `seletor_concurso_data` e
 /// `seletor_dezenas` usam estratégias diferentes por loteria porque a Caixa
-/// ainda não terminou de migrar o template das páginas — Lotofácil usa o
-/// AngularJS antigo (classes `ng-*`), Mega-Sena e Quina já usam IDs fixos.
+/// ainda não terminou de migrar o template das páginas — Mega-Sena e Quina
+/// usam `#tituloResultadoConcurso`; Lotofácil e Lotomania migraram (confirmado
+/// em 2026-11-15, quando o `.title-bar h2 span.ng-binding` deixou de existir)
+/// para `#tituloConcursoTexto` + `#ulDezenas`.
 #[derive(Debug, Clone, Copy)]
 pub struct LoteriaConfig {
     pub slug: &'static str,
@@ -189,8 +191,8 @@ pub const LOTERIAS: &[LoteriaConfig] = &[
         nome_exibicao: "Lotofácil",
         pagina_url: "https://loterias.caixa.gov.br/Paginas/Lotofacil.aspx",
         seletor_botao_download: "#btnResultados",
-        seletor_concurso_data: ".title-bar h2 span.ng-binding",
-        seletor_dezenas: "ul.simple-container.lista-dezenas.lotofacil li.dezena",
+        seletor_concurso_data: "#tituloConcursoTexto",
+        seletor_dezenas: "#ulDezenas li",
         qtd_dezenas: 15,
         dezena_min: 1,
         dezena_max: 25,
@@ -340,11 +342,10 @@ pub const LOTERIAS: &[LoteriaConfig] = &[
         nome_exibicao: "Lotomania",
         pagina_url: "https://loterias.caixa.gov.br/Paginas/Lotomania.aspx",
         seletor_botao_download: "#btnResultados",
-        // Template AngularJS antigo, como a Lotofácil (confirmado na página
-        // real em 2026-11-05; os IDs `#tituloResultadoConcurso` e `#ulDezenas`
-        // da Quina não existem aqui).
-        seletor_concurso_data: ".title-bar h2 span.ng-binding",
-        seletor_dezenas: "ul.simple-container.lista-dezenas.lotomania li.dezena",
+        // Mesmo template da Lotofácil: `#tituloConcursoTexto` + `#ulDezenas`
+        // (em 2026-11-05 era o AngularJS antigo; mudou até 2026-11-15).
+        seletor_concurso_data: "#tituloConcursoTexto",
+        seletor_dezenas: "#ulDezenas li",
         qtd_dezenas: 20,
         dezena_min: 0,
         dezena_max: 99,

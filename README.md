@@ -29,11 +29,12 @@ Baixar essa planilha inteira sempre que só se quer o concurso mais recente é
 caro (milhares de linhas). Por isso existe também `atualizar`, que lê o
 último resultado direto do próprio corpo da página (o mesmo painel que
 mostra "Concurso NNNN (DD/MM/AAAA)" e as dezenas sorteadas) e só grava se for
-um concurso novo — sem tocar na planilha. Curiosamente, Lotofácil ainda usa
-o template AngularJS antigo da Caixa (`ng-binding`/`ng-repeat`) enquanto
-Mega-Sena e Quina já usam uma versão mais nova com IDs fixos
-(`#tituloResultadoConcurso`, `#ulDezenas`) — por isso cada loteria tem seus
-próprios `seletor_concurso_data`/`seletor_dezenas` em `config.rs`.
+um concurso novo — sem tocar na planilha. A Caixa usa IDs fixos, mas os
+templates não são iguais: Mega-Sena e Quina usam `#tituloResultadoConcurso`,
+enquanto Lotofácil e Lotomania usam `#tituloConcursoTexto` (todas com
+`#ulDezenas`; até 2026-11-15 essas duas usavam o AngularJS antigo,
+`ng-binding`) — por isso cada loteria tem seus próprios
+`seletor_concurso_data`/`seletor_dezenas` em `config.rs`.
 
 ## Arquitetura
 
@@ -1012,15 +1013,16 @@ o mesmo motivo).
 2. Onde ficam os seletores: em `src/config.rs`, um bloco `LoteriaConfig` por
    loteria, com `pagina_url` e:
 
-   | Campo | O que acha | Lotofácil | Mega-Sena e Quina |
+   | Campo | O que acha | Lotofácil e Lotomania | Mega-Sena e Quina |
    |---|---|---|---|
    | `seletor_botao_download` | botão que baixa a planilha | `#btnResultados` | `#btnResultados` |
-   | `seletor_concurso_data` | texto "Concurso 3794 (01/10/2026)" | `.title-bar h2 span.ng-binding` | `#tituloResultadoConcurso` |
-   | `seletor_dezenas` | cada `<li>` de dezena do último resultado (na página) | `ul.simple-container.lista-dezenas.lotofacil li.dezena` | `#ulDezenas li` |
+   | `seletor_concurso_data` | texto "Concurso 3794 (01/10/2026)" | `#tituloConcursoTexto` | `#tituloResultadoConcurso` |
+   | `seletor_dezenas` | cada `<li>` de dezena do último resultado (na página) | `#ulDezenas li` | `#ulDezenas li` |
 
-   A Lotofácil usa o template AngularJS antigo (classes `ng-*`, mais frágeis);
-   Mega-Sena e Quina já usam IDs fixos. A Caixa ainda está migrando os
-   templates, então é de se esperar que a Lotofácil mude primeiro.
+   Lotofácil e Lotomania migraram do AngularJS antigo (classes `ng-*`) para
+   IDs fixos em 2026-11-15; o `atualizar` falhou nessa noite com "elemento
+   não encontrado". A Caixa troca o template sem aviso, então ao ver esse erro
+   compare o HTML atual da página com a tabela acima.
 3. **Testar sem recompilar:** só o seletor do **botão de download** tem a
    opção `--seletor`, e só no `baixar` (`atualizar` e `ciclo` não a têm;
    `seletor_concurso_data` e `seletor_dezenas` só mudam em `src/config.rs`).
