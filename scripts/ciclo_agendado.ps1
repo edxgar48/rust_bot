@@ -181,6 +181,28 @@ if ($null -ne $morta) {
 Gravar-Agendador $Pasta ('{0} inicio | pasta={1} | binario={2} | args={3} | pid={4}' -f `
     $inicio.ToString('yyyy-MM-dd HH:mm:ss'), $Pasta, $Binario, $Argumentos, $PID)
 
+# Binario velho: se algum fonte (src\, Cargo.toml/lock) e mais novo que o binario
+# padrao, recompila antes (2026-11-16: seletores novos no codigo, .exe antigo na
+# tarefa). Falha na compilacao nao derruba a execucao: segue com o binario atual.
+if ($Binario -eq (Join-Path $raizRepo 'target\release\sync.exe') -and (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    try {
+        $tBin = (Get-Item -LiteralPath $Binario).LastWriteTime
+        $fontes = @(Get-ChildItem -LiteralPath (Join-Path $raizRepo 'src') -Recurse -File -ErrorAction SilentlyContinue) +
+            @(Get-Item -LiteralPath (Join-Path $raizRepo 'Cargo.toml'), (Join-Path $raizRepo 'Cargo.lock') -ErrorAction SilentlyContinue)
+        $novo = @($fontes | Where-Object { $_.LastWriteTime -gt $tBin })
+        if ($novo.Count -gt 0) {
+            Gravar-Agendador $Pasta ('{0} AVISO binario desatualizado ({1} fonte(s) mais novo(s)); rodando cargo build --release' -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'), $novo.Count)
+            Push-Location -LiteralPath $raizRepo
+            try { & cargo build --release --bin sync | Out-Null } finally { Pop-Location }
+            if ($LASTEXITCODE -ne 0) {
+                Gravar-Agendador $Pasta ('{0} AVISO cargo build --release falhou (codigo {1}); seguindo com o binario atual' -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'), $LASTEXITCODE)
+            }
+        }
+    } catch {
+        Gravar-Agendador $Pasta ('{0} AVISO verificacao do binario falhou: {1}' -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'), $_.Exception.Message)
+    }
+}
+
 try {
     # Sem console, o ssh do `publicar` travaria pedindo senha ou confirmacao de host.
     $env:GIT_SSH_COMMAND = 'ssh -o BatchMode=yes -o ConnectTimeout=30'
