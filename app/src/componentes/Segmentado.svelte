@@ -72,13 +72,15 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: var(--esp-2);
-    padding: 0 var(--esp-2);
+    gap: var(--esp-1);
+    padding: 0 var(--esp-1);
     border: 0;
     border-left: 1px solid var(--cor-contorno);
     background: transparent;
     color: var(--cor-texto);
     font: var(--fonte-rotulo-g);
+    /* Em telas estreitas, quatro opções (ex.: seções de Conferir) precisam caber sem cortar. */
+    font-size: clamp(0.6875rem, 3vw, 0.875rem);
     cursor: pointer;
   }
   button:first-child {

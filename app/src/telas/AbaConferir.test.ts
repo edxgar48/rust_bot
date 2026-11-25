@@ -77,9 +77,9 @@ afterEach(() => {
 });
 
 describe('aba Conferir: seções', () => {
-  it('oferece Conferir jogo, Histórico e Meus jogos; o hash escolhe a seção', async () => {
+  it('oferece Conferir jogo, Histórico, Meus jogos e Fechamento; o hash escolhe a seção', async () => {
     const alvo = montar(new RepositorioIndexedDB(new IDBFactory()));
-    expect(secoes(alvo)).toEqual(['Conferir jogo', 'Histórico', 'Meus jogos']);
+    expect(secoes(alvo)).toEqual(['Conferir jogo', 'Histórico', 'Meus jogos', 'Fechamento']);
     expect(texto(alvo.querySelector('h2'))).toBe('Conferir jogo');
     await ir('&secao=jogos');
     expect(texto(alvo.querySelector('h2'))).toBe(textos.jogos.titulo);

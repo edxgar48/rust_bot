@@ -94,8 +94,8 @@ export function hashDaForca(slug: Slug, opcoes: OpcoesHashForca = {}): string {
   return hash;
 }
 
-/** Seções da aba Conferir: conferir um jogo (padrão), o histórico de concursos e os jogos salvos. */
-export const SECOES_CONFERIR = ['jogo', 'historico', 'jogos'] as const;
+/** Seções da aba Conferir: conferir um jogo (padrão), histórico de concursos, jogos salvos e fechamento (Lotofácil). */
+export const SECOES_CONFERIR = ['jogo', 'historico', 'jogos', 'fechamento'] as const;
 export type SecaoConferir = (typeof SECOES_CONFERIR)[number];
 export const SECAO_CONFERIR_PADRAO: SecaoConferir = 'jogo';
 
@@ -121,7 +121,13 @@ export function hashDosJogos(slug: Slug): string {
   return `${hashDoJogo(slug)}&secao=jogos`;
 }
 
+/** Hash da aba Conferir na seção Fechamento: "#/conferir?loteria=lotofacil&secao=fechamento". */
+export function hashDoFechamento(slug: Slug): string {
+  return `${hashDoJogo(slug)}&secao=fechamento`;
+}
+
 export function hashDaSecaoConferir(secao: SecaoConferir, slug: Slug): string {
+  if (secao === 'fechamento') return hashDoFechamento(slug);
   if (secao === 'historico') return hashDoHistorico(slug);
   if (secao === 'jogos') return hashDosJogos(slug);
   return hashDoJogo(slug);

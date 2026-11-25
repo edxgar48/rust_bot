@@ -14,6 +14,7 @@ import {
   hashDaSecaoEstatisticas,
   hashDoRankingTaxa,
   hashDasEstatisticas,
+  hashDoFechamento,
   hashDoHistorico,
   hashDoJogo,
   hashDosJogos,
@@ -165,6 +166,14 @@ describe('forma de exibição e dezena na URL da Força', () => {
     expect(loteriaDoHash(hashDosJogos('megasena'))).toBe('megasena');
     expect(secaoConferirDoHash(hashDosJogos('quina'))).toBe('jogos');
     expect(hashDaSecaoConferir('jogos', 'lotofacil')).toBe(hashDosJogos('lotofacil'));
+  });
+
+  it('Fechamento: #/conferir?loteria=lotofacil&secao=fechamento', () => {
+    expect(hashDoFechamento('lotofacil')).toBe('#/conferir?loteria=lotofacil&secao=fechamento');
+    expect(rotaDoHash(hashDoFechamento('quina'))).toBe('conferir');
+    expect(loteriaDoHash(hashDoFechamento('quina'))).toBe('quina');
+    expect(secaoConferirDoHash(hashDoFechamento('quina'))).toBe('fechamento');
+    expect(hashDaSecaoConferir('fechamento', 'lotofacil')).toBe(hashDoFechamento('lotofacil'));
   });
 
   it('secaoConferirDoHash: ausente ou inválida cai em Conferir jogo', () => {

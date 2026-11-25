@@ -1,6 +1,8 @@
 // Operações dos jogos salvos que juntam as regras puras e o repositório: salvar sem
 // duplicar, exportar e importar. As telas só chamam estas funções.
+import type { Slug } from '../dados/tipos';
 import {
+  MAXIMO_ITENS_ARQUIVO,
   lerArquivoJogos,
   nomeDoArquivo,
   planejarImportacao,
@@ -11,6 +13,8 @@ import {
   chaveDoJogo,
   criarJogo,
   gerarId,
+  validarDezenas,
+  validarNome,
   type EntradaJogo,
   type JogoSalvo,
   type MotivoInvalido,
@@ -41,6 +45,134 @@ export async function salvarJogo(
   if (repetido) return { tipo: 'duplicado', existente: repetido };
   await repo.gravar([criado.valor]);
   return { tipo: 'salvo', jogo: criado.valor, primeiro: existentes.length === 0 };
+}
+
+/**
+ * Teto de jogos guardados no aparelho (todas as loterias somadas). É o mesmo número que o
+ * arquivo de backup aceita: acima dele, Exportar geraria um arquivo que Importar recusa.
+ */
+export const MAXIMO_JOGOS_SALVOS = MAXIMO_ITENS_ARQUIVO;
+
+/** Um jogo de um lote: dezenas e nome já decididos por quem chama. */
+export interface EntradaLote {
+  readonly dezenas: readonly number[];
+  readonly nome: string | null;
+}
+
+export interface PlanoLote {
+  /** Jogos válidos já guardados hoje (todas as loterias). */
+  readonly guardados: number;
+  /** Quantos jogos ainda cabem no teto. */
+  readonly cabem: number;
+  /** Itens do lote que são jogos novos: válidos e diferentes dos guardados e entre si. */
+  readonly novos: readonly EntradaLote[];
+  /** Itens válidos que já estavam guardados (ou repetidos no próprio lote): não são gravados. */
+  readonly jaSalvos: number;
+  /** Itens que não passam na validação do jogo: não são gravados. */
+  readonly invalidos: number;
+  /** Quantos novos cabem: `min(novos, cabem)`. */
+  readonly gravaveis: number;
+  /** Novos que NÃO cabem no teto (`novos - gravaveis`). */
+  readonly sobram: number;
+}
+
+/** Conta o que um lote faria, sem gravar nada. Os `novos` mantêm a ordem recebida. */
+export async function planejarLote(
+  repo: RepositorioJogos,
+  loteria: Slug,
+  entradas: readonly EntradaLote[],
+  maximo: number = MAXIMO_JOGOS_SALVOS,
+): Promise<PlanoLote> {
+  const existentes = await repo.listar();
+  const chaves = new Set(existentes.map(chaveDoJogo));
+  const novos: EntradaLote[] = [];
+  let jaSalvos = 0;
+  let invalidos = 0;
+  for (const entrada of entradas) {
+    const dezenas = validarDezenas(loteria, entrada.dezenas);
+    if (!dezenas.ok || !validarNome(entrada.nome).ok) {
+      invalidos++;
+      continue;
+    }
+    const chave = chaveDoJogo({ loteria, dezenas: dezenas.valor });
+    if (chaves.has(chave)) {
+      jaSalvos++;
+      continue;
+    }
+    chaves.add(chave);
+    novos.push(entrada);
+  }
+  const cabem = Math.max(0, maximo - existentes.length);
+  const gravaveis = Math.min(novos.length, cabem);
+  return {
+    guardados: existentes.length,
+    cabem,
+    novos,
+    jaSalvos,
+    invalidos,
+    gravaveis,
+    sobram: novos.length - gravaveis,
+  };
+}
+
+export type ResultadoLote =
+  | {
+      readonly tipo: 'salvo';
+      readonly gravados: number;
+      readonly jaSalvos: number;
+      /** Novos que não couberam (só é maior que 0 se `aceitarParcial` foi pedido). */
+      readonly sobraram: number;
+      readonly primeiro: boolean;
+      /** Nomes do primeiro e do último jogo gravado (`null` se nada foi gravado ou sem nome). */
+      readonly primeiroNome: string | null;
+      readonly ultimoNome: string | null;
+    }
+  | { readonly tipo: 'excede'; readonly plano: PlanoLote };
+
+export interface OpcoesLote {
+  /** Grava só os que cabem. Sem isto, lote que não cabe inteiro não grava NADA. */
+  readonly aceitarParcial?: boolean;
+  readonly conferidoAte?: number | null;
+  readonly agora?: Date;
+  readonly novoId?: () => string;
+  readonly maximo?: number;
+}
+
+/**
+ * Salva um lote de jogos novos de uma vez (tudo ou nada: uma única gravação). O plano é refeito
+ * no momento de gravar; se os novos não cabem no teto e `aceitarParcial` não foi pedido, devolve
+ * `excede` sem tocar no repositório: nunca grava parte do lote em silêncio. Jogos já guardados
+ * são pulados. O primeiro do lote fica como o mais recente (a lista de Meus jogos mostra os mais
+ * novos primeiro), então a lista aparece na ordem #1, #2, #3...
+ */
+export async function salvarLote(
+  repo: RepositorioJogos,
+  loteria: Slug,
+  entradas: readonly EntradaLote[],
+  opcoes: OpcoesLote = {},
+): Promise<ResultadoLote> {
+  const { aceitarParcial = false, conferidoAte = null, agora = new Date() } = opcoes;
+  const novoId = opcoes.novoId ?? gerarId;
+  const plano = await planejarLote(repo, loteria, entradas, opcoes.maximo);
+  if (plano.sobram > 0 && !aceitarParcial) return { tipo: 'excede', plano };
+  const lote = plano.novos.slice(0, plano.gravaveis);
+  const jogos: JogoSalvo[] = [];
+  for (const [i, entrada] of lote.entries()) {
+    // Um instante distinto por jogo (1 ms de diferença) para a ordem da lista ser estável.
+    const instante = new Date(agora.getTime() + (lote.length - 1 - i));
+    const criado = criarJogo({ loteria, ...entrada, conferidoAte }, novoId(), instante);
+    if (criado.ok) jogos.push(criado.valor);
+  }
+  if (jogos.length > 0) await repo.gravar(jogos);
+  return {
+    tipo: 'salvo',
+    gravados: jogos.length,
+    jaSalvos: plano.jaSalvos,
+    sobraram: plano.sobram,
+    primeiro: plano.guardados === 0 && jogos.length > 0,
+    primeiroNome: jogos[0]?.nome ?? null,
+    ultimoNome: jogos[jogos.length - 1]?.nome ?? null,
+  };
 }
 
 /**

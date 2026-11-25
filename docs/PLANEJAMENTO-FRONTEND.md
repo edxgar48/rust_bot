@@ -128,7 +128,75 @@ os resultados e o ranking do mesmo dia em que o `sync ciclo` publica; abre
 sem rede com os últimos dados; confere um jogo salvo; e nenhuma tela sugere
 que o índice prevê o sorteio.
 
+### Fase 9 — Fechamento de jogos (pedido do usuário, 2026-11-25)
+
+Decisões do usuário (2026-11-25): fechamento **com garantia** e também com
+**grupos de dezenas**, no mesmo fluxo; dezenas escolhidas à mão, com
+**sugestão pela Força**; cálculo **no app, em TypeScript** (offline, contrato
+v1 e exportação inalterados); **só Lotofácil** nesta fase (Mega-Sena e Quina
+ficam para depois; Lotomania fora).
+
+Definições:
+
+- **Fechamento**: dado um conjunto de N dezenas (o *universo*, 16 a 21), gerar
+  jogos de 15 dezenas dentro dele. **Garantia G**: se as 15 sorteadas estiverem
+  todas no universo, ao menos um jogo faz G pontos ou mais (G de 11 a 14).
+  Gerar o menor conjunto possível é um problema de cobertura sem solução
+  exata barata: o app gera por heurística (guloso + melhoria local) e **não
+  afirma que o conjunto é mínimo**.
+- **Garantia verificada, nunca prometida**: depois de gerar, o app confere por
+  enumeração se cada sorteio possível dentro do universo (C(N,15), até 54.264
+  em N = 21) é coberto, e mostra só a garantia que a conferência confirmou.
+- **Restrições por grupos** (opcionais): *fixas* (entram em todos os jogos),
+  *grupo junto* (se uma dezena do grupo entra no jogo, entram todas) e *grupo
+  limitado* (no máximo K dezenas do grupo por jogo). Com restrições a garantia
+  original pode não valer; o app recalcula e mostra a garantia real, ou
+  "sem garantia" quando nenhuma se sustenta.
+- **Sugestão pela Força**: botão que marca as N dezenas mais bem posicionadas
+  da `tabela_geral.json` e sugere grupos a partir dos grupos de evidência da
+  7.4. É só ponto de partida editável; o texto diz que a garantia é
+  combinatória e **não aumenta a chance de acertar o sorteio**, só organiza a
+  cobertura das dezenas escolhidas.
+- **Fora do escopo**: valor/custo em reais e prêmios, Mega-Sena e Quina,
+  jogos de 16 a 20 dezenas como saída, qualquer mudança no contrato v1.
+
+| # | Tarefa | Pronto quando |
+|---|---|---|
+| 9.1 | Núcleo puro em `app/src/fechamento/`: tipos, enumeração de combinações, geração (guloso + melhoria local) para universo, G e restrições, verificador independente da garantia | garantias conferidas por força bruta em universos pequenos e por conta à mão; determinístico (mesma entrada, mesmos jogos); restrições respeitadas em todos os jogos |
+| 9.2 | Execução fora da thread da tela (Web Worker) com progresso, cancelamento e teto de tempo/jogos | N = 21 não trava a tela em celular modesto; cancelar devolve a tela ao estado anterior; estouro do teto mostra aviso, não resultado parcial como se fosse completo |
+| 9.3 | Tela "Fechamento" (aba ou seção em Conferir): volante do universo, escolha de G, grupos (fixas, junto, limitado), resultado com nº de jogos e garantia verificada | 360 px sem rolagem horizontal; alvo de toque >= 44 px; cor nunca é a única informação; textos só em `textos.ts` e sem linguagem proibida |
+| 9.4 | Sugestão pela Força: pré-seleção das N melhores e grupos de evidência, editáveis | usa só `tabela_geral.json`; sem o arquivo a tela funciona só manual; texto de não-previsão |
+| 9.5 | Saída: salvar os jogos em Meus jogos (respeitando o teto de 1.000 itens, com aviso), exportar como texto e conferir contra o histórico | salvar em lote testado, limite avisado antes de gravar; conferência igual à da 6.2 |
+| 9.7 | Regra de exclusão por faixa de grupo, com a preset **Moldura e miolo** (pedido do usuário, 2026-11-25). Generaliza o grupo limitado (hoje só máximo) para uma faixa **mínimo–máximo de dezenas do grupo por jogo**, aplicada **antes de gerar**, como restrição do gerador (menos jogos desde o início); a cobertura verificada é recalculada sobre o que sobra e a real é mostrada. Moldura = 01,02,03,04,05,06,10,11,15,16,20,21,22,23,24,25 (16 dezenas, borda do volante 5×5); miolo = 07,08,09,12,13,14,17,18,19 (9 dezenas). Padrão da preset: **9 a 10 dezenas da moldura** e, por consequência, **5 a 6 do miolo** (9+6 = 10+5 = 15); campos editáveis. "Sugestão do histórico": mostra, sem afirmar previsão, em quantos % dos concursos passados a moldura teve a faixa escolhida, calculado no app a partir do `historico.json`. Contraditório com o universo (faixa impossível) é erro com mensagem, como as demais restrições. Vale também ao salvar: os jogos salvos já respeitam a regra | núcleo testado por força bruta (todo jogo gerado respeita a faixa; cobertura verificada confere); faixa impossível e universo sem dezenas do grupo tratados; percentual histórico conferido contra cálculo independente; textos só em `textos.ts`, só "cobertura" e sem linguagem proibida; 360 px sem rolagem horizontal; alvo de toque >= 44 px |
+| 9.6 | Entenda e README: parágrafo sobre fechamento, o que a garantia significa e o que não significa; `app/README.md` e este plano atualizados | revisão de linguagem pelo usuário |
+
+**Decisão do usuário 2026-11-25 (grupos de dezenas, 9.3/9.7).** Os seletores de
+fixas, grupo junto e grupo limitado oferecem **as 25 dezenas**, estejam ou não no
+universo (a regra por faixa da 9.7 já contava só as dezenas de dentro). As de fora
+levam a marca em texto "fora" (e rótulo "fora do universo" para leitor de tela) e
+continuam selecionáveis. Semântica:
+
+1. **Limitado e faixa**: dezena fora do universo não conta; a tela diz quantas
+   dezenas do grupo estão no universo (e avisa quando nenhuma está: o grupo não
+   restringe nada).
+2. **Junto**: dezena de fora nunca entra em jogo; o grupo vale só com as de dentro.
+   Com menos de 2 dentro, não restringe nada e a tela avisa em texto, sem erro.
+3. **Fixas**: fixa fora do universo é contraditória. Marcar uma de fora a leva ao
+   universo se couber (mesmo comportamento de antes); com o universo cheio (21) a
+   marca é recusada com aviso. Se o universo mudar e deixar uma fixa de fora, a
+   tela avisa e bloqueia Calcular até resolver (o núcleo continua recusando a fixa
+   de fora com erro `restricao`).
+4. **Mudar o universo não apaga nada** dos grupos nem do rascunho: os grupos podem
+   ser montados antes ou depois do universo. O núcleo faz a interseção com o
+   universo ao gerar (`gerador.ts`) e o estado guardado entre visitas
+   (`estado-fechamento.ts`) mantém as dezenas de fora.
+5. A **sugestão pela Força** e os grupos de evidência (9.4) continuam restritos ao
+   universo sugerido, sem mudança.
+
 ## Ordem e dependências
+
+Fase 9 depende só das Fases 6 (jogos salvos, conferência) e 7.4 (grupos de
+evidência); 9.1 → 9.2 → 9.3 → 9.4/9.5 → 9.6.
 
 4 → 5 → 6 → 7 → 8. Dentro da Fase 4, a 4.5 (mockups) pode andar em paralelo
 com a 4.2/4.3, mas as telas só começam depois dela. A 6 e a 7 dependem só da

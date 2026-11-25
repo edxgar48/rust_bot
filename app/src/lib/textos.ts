@@ -547,6 +547,8 @@ export const textos = {
       'O ranking por taxa histórica descreve o passado e não prevê o sorteio: cada concurso é independente, e o esperado de um ranking feito com essas taxas é não superar o acaso.',
     naoPreveConferir:
       'Conferir o passado não aumenta a chance de acertar. Cada sorteio é independente dos anteriores.',
+    naoPreveFechamento:
+      'A cobertura é combinatória: ela organiza as dezenas que você escolheu e não aumenta a chance de acertar o sorteio. Cada sorteio é independente dos anteriores.',
     // Telas de jogo (Entenda e Conferir jogo).
     jogoResponsavel: 'Jogue com responsabilidade. Apostas são para maiores de 18 anos.',
   },
@@ -556,6 +558,7 @@ export const textos = {
     secaoJogo: 'Conferir jogo',
     secaoHistorico: 'Histórico',
     secaoJogos: 'Meus jogos',
+    secaoFechamento: 'Fechamento',
     titulo: 'Conferir jogo',
     subtitulo: (loteria: string, minimo: number, maximo: number) =>
       minimo === maximo
@@ -835,6 +838,339 @@ export const textos = {
       codigoRotulo: 'Código do perfil',
       codigoCompleto: 'Código completo',
       tabelaAusente: 'tabela de força ainda não baixada',
+    },
+  },
+  // Fechamento de jogos (Fase 9). Mensagens do núcleo (9.1), da execução (9.2) e da tela (9.3).
+  // Decisão do usuário: o termo é sempre "cobertura", nunca "garantia" (a varredura de
+  // linguagem proíbe a palavra e não tem exceção).
+  // Decisão do usuário 2026-11-25 (grupos de dezenas): os seletores de fixas, grupo junto, grupo
+  // limitado e da regra por faixa oferecem as 25 dezenas, estejam ou não no universo; as de fora
+  // levam a marca em texto "fora". Grupo limitado e faixa: dezena de fora não conta. Grupo junto: vale
+  // só com as dezenas de dentro (com menos de 2, não restringe nada, sem erro). Fixa de fora é
+  // contraditória: ao marcá-la, entra no universo se houver vaga; se o universo mudar e a deixar de
+  // fora, a tela avisa e bloqueia o cálculo. Mudar o universo não apaga dezenas dos grupos.
+  fechamento: {
+    tela: {
+      titulo: 'Fechamento de jogos',
+      subtitulo: 'Lotofácil · universo de 16 a 21 dezenas, jogos de 15',
+      explicacao:
+        'Escolha de 16 a 21 dezenas (o universo) e a cobertura mínima desejada. O app monta jogos de 15 dezenas e confere todos os sorteios possíveis dentro do universo: a cobertura verificada é a que de fato se confirmou.',
+      metodo:
+        'O número de jogos vem de um método aproximado. Não afirmamos que o conjunto seja o menor possível.',
+      rotuloLoteria: 'Loteria',
+      indisponivel: (loteria: string) =>
+        `O fechamento só está disponível para a Lotofácil. ${loteria} ainda não é atendida.`,
+      irParaLotofacil: 'Usar a Lotofácil',
+      universo: {
+        titulo: 'Universo',
+        contador: (quantidade: number) =>
+          `${quantidade} ${quantidade === 1 ? 'dezena' : 'dezenas'} no universo`,
+        faltam: (faltam: number, minimo: number) =>
+          `Marque mais ${faltam} ${faltam === 1 ? 'dezena' : 'dezenas'}: o universo precisa de pelo menos ${minimo}.`,
+        vazio: (minimo: number, maximo: number) =>
+          `Marque de ${minimo} a ${maximo} dezenas no volante.`,
+        limite: (maximo: number) =>
+          `Limite de ${maximo} dezenas no universo. Desmarque uma para trocar.`,
+        limpar: 'Limpar universo',
+      },
+      cobertura: {
+        titulo: 'Cobertura mínima desejada',
+        rotuloGrupo: 'Cobertura mínima, em pontos',
+        opcao: (pontos: number) => `${pontos} pontos`,
+        ajuda: (pontos: number) =>
+          `Pede que, em qualquer sorteio possível do universo, algum jogo acerte ${pontos} pontos ou mais. Quanto maior, mais jogos.`,
+      },
+      grupos: {
+        titulo: 'Grupos (opcional)',
+        ajuda:
+          'Controlam como as dezenas aparecem nos jogos. Você pode montar os grupos com qualquer das 25 dezenas, antes ou depois de escolher o universo. Dezenas de fora do universo nunca entram em jogo algum: nos grupos elas não contam.',
+        legendaFora: 'A marca "fora" indica uma dezena que não está no universo.',
+        foraMarca: 'fora',
+        dezenaForaRotulo: (dezena: number) => `Dezena ${dezena}, fora do universo`,
+        foraNoRascunho: (fora: number) =>
+          `${fora} ${fora === 1 ? 'está fora do universo e não conta' : 'estão fora do universo e não contam'}.`,
+        // Situação de um grupo já criado frente ao universo atual.
+        situacao: {
+          limitadoParcial: (dentro: number, total: number) =>
+            `${dentro} de ${total} dezenas do grupo estão no universo; só elas contam.`,
+          limitadoNenhuma:
+            'Nenhuma dezena do grupo está no universo: o grupo não restringe nada por enquanto.',
+          juntoParcial: (dentro: number, total: number) =>
+            `${dentro} de ${total} dezenas do grupo estão no universo; o grupo vale só com elas, e as de fora nunca entram em jogo.`,
+          juntoPoucas: (dentro: number) =>
+            `${dentro === 0 ? 'Nenhuma dezena' : 'Só 1 dezena'} do grupo está no universo: com menos de 2, o grupo não restringe nada por enquanto.`,
+        },
+        nenhum: 'Nenhum grupo.',
+        remover: 'Remover',
+        removerRotulo: (descricao: string) => `Remover: ${descricao}`,
+        fixas: {
+          titulo: 'Dezenas fixas',
+          ajuda:
+            'Entram em todos os jogos, então precisam estar no universo. Ao marcar uma dezena de fora, ela entra no universo se houver vaga.',
+          rotuloSeletor: 'Dezenas fixas',
+          resumo: (quantidade: number) =>
+            `${quantidade} ${quantidade === 1 ? 'dezena fixa' : 'dezenas fixas'}`,
+          semVaga: (dezena: number, maximo: number) =>
+            `A dezena ${dezena} está fora do universo e o universo já tem ${maximo} dezenas. Desmarque uma dezena do universo para abrir vaga.`,
+          foraDoUniverso: (dezenas: string) =>
+            `Fixas fora do universo: ${dezenas}. Uma fixa precisa estar no universo: marque-a no volante do universo ou desmarque-a das fixas.`,
+        },
+        juntos: {
+          titulo: 'Grupo junto',
+          ajuda: 'As dezenas do grupo entram todas no mesmo jogo ou ficam todas de fora.',
+          rotuloSeletor: 'Dezenas do novo grupo junto',
+          adicionar: 'Adicionar grupo junto',
+          descricao: (dezenas: string) => `Junto: ${dezenas}`,
+        },
+        limitados: {
+          titulo: 'Grupo limitado',
+          ajuda: 'Cada jogo pode ter, no máximo, uma quantidade das dezenas do grupo.',
+          rotuloSeletor: 'Dezenas do novo grupo limitado',
+          rotuloLimite: 'Máximo de dezenas do grupo em cada jogo',
+          adicionar: 'Adicionar grupo limitado',
+          descricao: (dezenas: string, maximo: number) =>
+            `Limitado a ${maximo} por jogo: ${dezenas}`,
+        },
+        marcadasNoRascunho: (quantidade: number) =>
+          `${quantidade} ${quantidade === 1 ? 'dezena marcada' : 'dezenas marcadas'} no grupo`,
+        minimoJunto: 'Marque pelo menos 2 dezenas para formar um grupo junto.',
+        minimoLimitado: 'Marque pelo menos 1 dezena para formar um grupo limitado.',
+      },
+      // Regra de exclusão por faixa, preset Moldura e miolo (9.7).
+      regra: {
+        titulo: 'Regra Moldura e miolo (opcional)',
+        ajuda:
+          'A moldura é a borda do volante (16 dezenas) e o miolo é o centro (9 dezenas). Com a regra ligada, só entram na lista os jogos cuja quantidade de dezenas da moldura está na faixa escolhida, então o conjunto já nasce menor. A cobertura verificada continua sendo a real, calculada sobre todos os sorteios possíveis do universo, e pode ficar menor que a pedida.',
+        moldura: (dezenas: string) => `Moldura: ${dezenas}`,
+        miolo: (dezenas: string) => `Miolo: ${dezenas}`,
+        usar: 'Usar a regra Moldura e miolo',
+        grupoFaixa: 'Faixa por jogo',
+        rotuloMolduraMinimo: 'Moldura, mínimo por jogo',
+        rotuloMolduraMaximo: 'Moldura, máximo por jogo',
+        rotuloMioloMinimo: 'Miolo, mínimo por jogo',
+        rotuloMioloMaximo: 'Miolo, máximo por jogo',
+        espelho:
+          'Um jogo tem 15 dezenas, todas da moldura ou do miolo: 9 da moldura são 6 do miolo. Os campos do miolo acompanham os da moldura.',
+        descricao: (minimo: number, maximo: number, mioloMinimo: number, mioloMaximo: number) =>
+          `Moldura de ${minimo} a ${maximo} dezenas por jogo (miolo de ${mioloMinimo} a ${mioloMaximo})`,
+        resumoUniverso: (minimo: number, maximo: number) =>
+          minimo === maximo
+            ? `Neste universo, cada jogo terá exatamente ${minimo} dezenas da moldura.`
+            : `Neste universo, cada jogo terá de ${minimo} a ${maximo} dezenas da moldura.`,
+        semEfeito: 'Neste universo a faixa não exclui nenhum jogo.',
+        inviavel: (detalhe: string) => `Atenção: ${detalhe}. Calcular vai recusar esta escolha.`,
+        historico: {
+          titulo: 'Nos concursos passados',
+          percentual: (porcento: string, dentro: number, total: number) =>
+            `Em ${porcento}% dos concursos já sorteados (${dentro.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')}), a moldura teve dezenas dentro desta faixa. Isto descreve o passado e não indica o que sai no próximo sorteio.`,
+          semHistorico:
+            'O histórico dos concursos ainda não está guardado neste aparelho, então o percentual dos concursos passados não aparece. A regra funciona do mesmo jeito.',
+          baixar: 'Baixar o histórico',
+          baixando: 'Baixando o histórico…',
+          falhou: 'Não foi possível baixar o histórico agora. A regra funciona do mesmo jeito.',
+        },
+      },
+      // Sugestão pela Força (9.4): só usa a tabela_geral; sem ela a tela segue manual.
+      sugestao: {
+        titulo: 'Sugestão pela Força',
+        explicacao:
+          'Marca no volante as dezenas mais bem posicionadas na tabela de Força e propõe grupos a partir da evidência de cada dezena. É só um ponto de partida: você pode mudar tudo depois.',
+        naoPreve:
+          'A sugestão descreve o passado das dezenas. A cobertura não aumenta a chance de acertar o sorteio, e nenhuma dezena tem mais chance de sair por estar no topo da tabela.',
+        rotuloQuantidade: 'Quantas dezenas sugerir',
+        opcaoQuantidade: (quantidade: number) => `${quantidade} dezenas`,
+        botao: (quantidade: number) => `Sugerir ${quantidade} dezenas pela Força`,
+        substitui:
+          'A sugestão troca o universo marcado agora. Fixas e grupos ficam como estão: nos grupos, as dezenas que ficarem fora do universo não contam, e uma fixa fora do universo precisa ser resolvida antes de calcular.',
+        carregando: 'Carregando a tabela de Força…',
+        indisponivel:
+          'A tabela de Força não está disponível agora, então a sugestão fica indisponível. O fechamento continua funcionando com as dezenas que você marcar no volante.',
+        tentarDeNovo: 'Tentar de novo',
+        aplicada: (quantidade: number, concurso: number) =>
+          `${quantidade} dezenas marcadas pela posição na tabela de Força (próximo concurso ${concurso}). Edite à vontade.`,
+        grupos: {
+          titulo: 'Grupos de evidência no universo',
+          ajuda:
+            'Cada grupo reúne dezenas do universo com o mesmo grau e a mesma direção de evidência (as de Estatísticas, em Por evidência). Descreve o passado. O máximo sugerido para o grupo limitado é a parcela que o grupo teria, em média, num jogo de 15 dezenas do universo, arredondada para cima. Grupos podem reduzir a cobertura: o resultado mostra a cobertura verificada.',
+          nenhum: 'Nenhum grupo de evidência tem 2 ou mais dezenas dentro do universo atual.',
+          item: (rotulo: string, dezenas: string) => `${rotulo}: ${dezenas}`,
+          usarJunto: 'Usar como grupo junto',
+          usarLimitado: (maximo: number) => `Usar como grupo limitado (máx. ${maximo})`,
+          jaJunto: 'Já é grupo junto',
+          jaLimitado: 'Já é grupo limitado',
+          rotuloAcao: (acao: string, rotulo: string) => `${acao}: ${rotulo}`,
+        },
+      },
+      calcular: 'Calcular',
+      calculando: 'Calculando…',
+      calcularBloqueado: 'Complete o universo para calcular.',
+      calcularBloqueadoFixas: 'Resolva as fixas fora do universo para calcular.',
+      erroPedido: 'Não foi possível calcular com esta escolha',
+      resultado: {
+        titulo: 'Resultado',
+        jogos: (quantidade: number) =>
+          `${quantidade.toLocaleString('pt-BR')} ${quantidade === 1 ? 'jogo' : 'jogos'}`,
+        pedida: (pontos: number) => `Cobertura pedida: ${pontos} pontos`,
+        verificada: (pontos: number) => `Cobertura verificada: ${pontos} pontos`,
+        verificadaNenhuma: 'Cobertura verificada: nenhuma (menos de 11 pontos)',
+        igual: 'Igual à pedida',
+        reduzida: 'Menor que a pedida',
+        acima: 'Maior que a pedida',
+        detalheVerificada: (pontos: number, sorteios: number) =>
+          `Em todos os ${sorteios.toLocaleString('pt-BR')} sorteios possíveis do universo, algum jogo acerta ${pontos} pontos ou mais.`,
+        detalheNenhuma: (pior: number, sorteios: number) =>
+          `Entre os ${sorteios.toLocaleString('pt-BR')} sorteios possíveis do universo, o pior caso deixa o melhor jogo com ${pior} pontos.`,
+        regraAplicada: (descricao: string) => `Regra aplicada antes de gerar: ${descricao}.`,
+        listaTitulo: 'Jogos',
+        jogoItem: (indice: number) => `Jogo ${indice}`,
+        mostrando: (mostrados: number, total: number) =>
+          total === 1
+            ? 'Mostrando o único jogo.'
+            : `Mostrando ${mostrados.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} jogos.`,
+        mostrarMais: 'Mostrar mais jogos',
+      },
+    },
+    // Saída (9.5): salvar em Meus jogos, exportar como texto e conferir contra o histórico.
+    saida: {
+      titulo: 'Usar estes jogos',
+      nomeJogo: (data: string, indice: number) => `Fechamento ${data} #${indice}`,
+      salvar: {
+        titulo: 'Salvar em Meus jogos',
+        ajuda: (maximo: number) =>
+          `Os jogos ficam só neste aparelho. Meus jogos guarda até ${maximo.toLocaleString('pt-BR')} jogos, somando todas as loterias. Cada jogo ganha o nome "Fechamento", a data e o número dele na lista.`,
+        botao: (quantidade: number) =>
+          `Salvar ${quantidade.toLocaleString('pt-BR')} ${quantidade === 1 ? 'jogo' : 'jogos'} em Meus jogos`,
+        verificando: 'Conferindo o espaço em Meus jogos…',
+        resumo: (novos: number, jaSalvos: number, depois: number, maximo: number) =>
+          `Serão salvos ${novos.toLocaleString('pt-BR')} ${novos === 1 ? 'jogo novo' : 'jogos novos'}${
+            jaSalvos > 0
+              ? ` (${jaSalvos.toLocaleString('pt-BR')} já ${jaSalvos === 1 ? 'estava' : 'estavam'} em Meus jogos e ${jaSalvos === 1 ? 'será pulado' : 'serão pulados'})`
+              : ''
+          }. Meus jogos passará a ter ${depois.toLocaleString('pt-BR')} de ${maximo.toLocaleString('pt-BR')}.`,
+        nenhumNovo: (total: number) =>
+          total === 1
+            ? 'Este jogo já está salvo em Meus jogos. Nada a gravar.'
+            : `Todos os ${total.toLocaleString('pt-BR')} jogos já estão salvos em Meus jogos. Nada a gravar.`,
+        naoCabe: (novos: number, guardados: number, maximo: number, cabem: number) =>
+          `Não cabem todos: Meus jogos aceita no máximo ${maximo.toLocaleString('pt-BR')} jogos e já tem ${guardados.toLocaleString('pt-BR')}. Há ${novos.toLocaleString('pt-BR')} jogos novos e só cabem ${cabem.toLocaleString('pt-BR')}. Nada foi gravado.`,
+        orientaApagar:
+          'Apague jogos em Meus jogos para liberar espaço, ou salve só os primeiros que cabem.',
+        confirmar: 'Confirmar e salvar',
+        soOsQueCabem: (cabem: number) => `Salvar só os primeiros ${cabem.toLocaleString('pt-BR')}`,
+        cancelar: 'Cancelar',
+        salvando: 'Salvando…',
+        salvo: (gravados: number, primeiro: string, ultimo: string) =>
+          `${gravados.toLocaleString('pt-BR')} ${gravados === 1 ? 'jogo salvo' : 'jogos salvos'} em Meus jogos, de "${primeiro}" a "${ultimo}".`,
+        salvoParcial: (sobraram: number) =>
+          `${sobraram.toLocaleString('pt-BR')} ${sobraram === 1 ? 'jogo não coube e ficou' : 'jogos não couberam e ficaram'} de fora.`,
+        mudouEspaco:
+          'O espaço em Meus jogos mudou e os jogos não couberam. Nada foi gravado. Toque em Salvar para conferir de novo.',
+        falhou: 'Não foi possível salvar os jogos. Nada foi gravado.',
+        verMeusJogos: 'Ver Meus jogos',
+      },
+      exportar: {
+        titulo: 'Exportar como texto',
+        ajuda:
+          'Um arquivo .txt com uma linha por jogo, dezenas com 2 dígitos, e um cabeçalho com o universo e a cobertura verificada.',
+        botao: 'Exportar como texto (.txt)',
+        baixado: (nome: string, jogos: number) =>
+          `Arquivo ${nome} baixado, com ${jogos.toLocaleString('pt-BR')} ${jogos === 1 ? 'jogo' : 'jogos'}.`,
+        falhou: 'Não foi possível baixar o arquivo neste navegador.',
+      },
+      // Linhas do cabeçalho do .txt (cada uma sai precedida de "# ").
+      arquivo: {
+        titulo: 'Fechamento de jogos - Lotofácil',
+        geradoEm: (data: string) => `Gerado em ${data}`,
+        universo: (quantidade: number, dezenas: string) =>
+          `Universo (${quantidade} dezenas): ${dezenas}`,
+        jogos: (quantidade: number) => `Jogos de 15 dezenas: ${quantidade}`,
+        regra: (descricao: string) => `regra: ${descricao}`,
+        aviso:
+          'A cobertura é combinatória: organiza as dezenas escolhidas e não aumenta a chance de acertar o sorteio.',
+      },
+      conferir: {
+        titulo: 'Conferir contra o histórico',
+        ajuda:
+          'Confere cada jogo nos concursos já sorteados, do mesmo jeito que Conferir jogo. É uma consulta ao passado e não diz nada sobre o próximo sorteio.',
+        botao: 'Conferir contra o histórico',
+        carregando: 'Carregando o histórico…',
+        conferindo: (feitos: number, total: number) =>
+          `Conferindo os jogos: ${feitos.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')}`,
+        falhou: 'Não foi possível conferir agora. Tente de novo.',
+        tituloResultado: (concursos: number) =>
+          concursos === 1
+            ? 'Este conjunto no único concurso'
+            : `Este conjunto em todos os ${concursos.toLocaleString('pt-BR')} concursos`,
+        melhor: (acertos: number, jogos: number) =>
+          `Melhor resultado do conjunto: ${acertos} ${acertos === 1 ? 'acerto' : 'acertos'}, em ${jogos.toLocaleString('pt-BR')} ${jogos === 1 ? 'jogo' : 'jogos'}.`,
+        rotuloFaixas: 'Jogos por melhor resultado no histórico',
+        faixa: (acertos: number, jogos: number) =>
+          `${acertos} ${acertos === 1 ? 'acerto' : 'acertos'}: ${jogos.toLocaleString('pt-BR')} ${jogos === 1 ? 'jogo' : 'jogos'}`,
+        nota: 'Mostra o que estes jogos teriam feito nos concursos já sorteados. Cada jogo foi conferido sozinho, e o melhor resultado de cada um aparece na lista abaixo.',
+      },
+    },
+    erros: {
+      universo: (minimo: number, maximo: number) =>
+        `O universo precisa ter de ${minimo} a ${maximo} dezenas diferentes, entre 1 e 25.`,
+      cobertura: (minimo: number, maximo: number) =>
+        `A cobertura mínima precisa ser um número inteiro de ${minimo} a ${maximo} pontos.`,
+      restricao: (detalhe: string) => `Restrição inválida: ${detalhe}.`,
+      contraditorias: (detalhe: string) => `As restrições se contradizem: ${detalhe}.`,
+      jogo: (detalhe: string) => `Jogo inválido: ${detalhe}.`,
+    },
+    detalhes: {
+      foraDoUniverso: (dezena: number) => `a dezena ${dezena} não está no universo`,
+      fixasRepetidas: 'há dezenas repetidas nas fixas',
+      fixasDemais: (quantas: number) => `${quantas} dezenas fixas não cabem em um jogo de 15`,
+      grupoPequeno: 'um grupo junto precisa de pelo menos 2 dezenas diferentes',
+      grupoVazio: 'um grupo limitado precisa de pelo menos 1 dezena',
+      limiteInvalido: 'o limite do grupo deve ser um inteiro de 0 em diante',
+      fixasNoLimitado: (fixas: number, limite: number) =>
+        `${fixas} dezenas fixas estão em um grupo limitado a ${limite}`,
+      nenhumJogoValido: 'nenhum jogo de 15 dezenas do universo cumpre todas as restrições',
+      faixaGrupoInvalido: 'a regra por faixa precisa de dezenas diferentes, entre 1 e 25',
+      faixaLimiteInvalido: 'o mínimo e o máximo da faixa devem ser inteiros de 0 em diante',
+      faixaMinMaior: (minimo: number, maximo: number) =>
+        `o mínimo (${minimo}) é maior que o máximo (${maximo}) da faixa`,
+      faixaSemDezenas: (minimo: number) =>
+        `nenhuma dezena do grupo está no universo, mas a faixa pede pelo menos ${minimo} por jogo`,
+      faixaImpossivel: (
+        minimo: number,
+        maximo: number,
+        noUniverso: number,
+        fora: number,
+        possivelMinimo: number,
+        possivelMaximo: number,
+      ) =>
+        `a faixa de ${minimo} a ${maximo} dezenas do grupo não cabe no universo: ele tem ${noUniverso} dezenas do grupo e ${fora} de fora, e um jogo tem 15, então cada jogo tem de ${possivelMinimo} a ${possivelMaximo} do grupo`,
+      faixaJogoFora: (quantos: number) => `${quantos} jogos gerados ficaram fora da faixa do grupo`,
+      jogoTamanho: 'precisa ter 15 dezenas diferentes',
+    },
+    avisos: {
+      coberturaReduzida: (pedida: number, usada: number) =>
+        `Com essas restrições não foi possível cobrir ${pedida} pontos em todos os sorteios do universo; o conjunto foi gerado para ${usada}.`,
+      semCobertura:
+        'Com essas restrições o conjunto não cobre nem 11 pontos em todos os sorteios do universo.',
+    },
+    execucao: {
+      etapas: {
+        preparando: 'Preparando os jogos possíveis',
+        restricoes: 'Aplicando as restrições',
+        selecionando: 'Escolhendo os jogos',
+        reduzindo: 'Retirando jogos repetidos',
+        verificando: 'Conferindo todos os sorteios possíveis',
+      },
+      // `percentual` é inteiro de 0 a 100; o avanço é aproximado, não uma previsão de tempo.
+      progresso: (etapa: string, percentual: number, jogos: number) =>
+        `${etapa}: ${percentual}% (${jogos} jogos até agora)`,
+      cancelar: 'Cancelar',
+      cancelando: 'Cancelando...',
+      cancelado: 'Cálculo cancelado. Nada foi alterado.',
+      tetoTempo: (segundos: number) =>
+        `O cálculo passou de ${segundos} segundos e foi interrompido. Nenhum resultado foi gerado: escolha um universo menor ou uma cobertura mais alta e tente de novo.`,
+      tetoJogos: (jogos: number) =>
+        `O conjunto passou de ${jogos} jogos e o cálculo foi interrompido. Nenhum resultado foi gerado: escolha um universo menor ou uma cobertura mais alta e tente de novo.`,
+      falhou: 'Não foi possível calcular neste aparelho. Tente de novo.',
     },
   },
   instalar: {
