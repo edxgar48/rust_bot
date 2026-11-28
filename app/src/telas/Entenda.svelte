@@ -166,6 +166,29 @@
     </div>
   </Cartao>
 
+  <Cartao variante="elevado" titulo={t.fechamento.titulo}>
+    <div class="texto">
+      <h4>{t.fechamento.oQueE.titulo}</h4>
+      <p>{t.fechamento.oQueE.texto}</p>
+      <h4>{t.fechamento.cobertura.titulo}</h4>
+      {#each t.fechamento.cobertura.paragrafos as paragrafo (paragrafo)}
+        <p>{paragrafo}</p>
+      {/each}
+      <h4>{t.fechamento.naoSignifica.titulo}</h4>
+      {#each t.fechamento.naoSignifica.paragrafos as paragrafo (paragrafo)}
+        <p>{paragrafo}</p>
+      {/each}
+      <h4>{t.fechamento.regras.titulo}</h4>
+      {#each t.fechamento.regras.paragrafos as paragrafo (paragrafo)}
+        <p>{paragrafo}</p>
+      {/each}
+      <h4>{t.fechamento.sugestao.titulo}</h4>
+      <p>{t.fechamento.sugestao.texto}</p>
+      <h4>{t.fechamento.salvar.titulo}</h4>
+      <p>{t.fechamento.salvar.texto}</p>
+    </div>
+  </Cartao>
+
   <Cartao variante="elevado" titulo={t.dados.titulo}>
     <div class="texto">
       <dl class="definicoes linhas">

@@ -815,6 +815,46 @@ export const textos = {
       exemploLeitura:
         'Neste exemplo, a dezena 7 está em 3º lugar, subiu 2 posições e tem evidência moderada de viés. Isso descreve o passado; não quer dizer que ela vá sair.',
     },
+    fechamento: {
+      titulo: 'O que é o fechamento',
+      oQueE: {
+        titulo: 'O que é',
+        texto:
+          'Na aba Fechamento, da Lotofácil, você escolhe de 16 a 21 dezenas, o universo. O app monta vários jogos de 15 dezenas, todos tirados desse universo, de um jeito que juntos cubram muitos dos resultados possíveis dentro dele.',
+      },
+      cobertura: {
+        titulo: 'O que a cobertura quer dizer',
+        paragrafos: [
+          'Cobertura de 14, por exemplo, quer dizer: se as 15 dezenas sorteadas estiverem todas dentro do universo, pelo menos um dos jogos acerta 14 ou mais.',
+          'É uma conta de combinações, não de probabilidade. O app confere essa conta sozinho, olhando todas as combinações de 15 dezenas do universo. O que aparece na tela como cobertura verificada é o que de fato se confirmou, e pode ser menor que a pedida, principalmente quando você usa regras que reduzem o conjunto.',
+        ],
+      },
+      naoSignifica: {
+        titulo: 'O que não quer dizer',
+        paragrafos: [
+          'O fechamento não aumenta a chance de acertar o sorteio e não é previsão. A cobertura só vale se as 15 dezenas sorteadas caírem todas dentro do universo, e isso o app não sabe dizer se vai acontecer.',
+          'O número de jogos vem de um método aproximado. Não afirmamos que o conjunto seja o menor possível.',
+        ],
+      },
+      regras: {
+        titulo: 'Fixas, grupos e a regra Moldura e miolo',
+        paragrafos: [
+          'Dezenas fixas entram em todos os jogos. Grupo junto pede que as dezenas do grupo apareçam sempre juntas. Grupo limitado define um máximo de dezenas do grupo por jogo.',
+          'A regra Moldura e miolo separa o volante em borda (16 dezenas, a moldura) e centro (9 dezenas, o miolo) e só aceita jogos com 9 ou 10 dezenas da moldura e 5 ou 6 do miolo. O percentual histórico mostrado na tela descreve quantos concursos passados teriam essa divisão; é um dado do passado.',
+          'Toda regra tira jogos da lista, e por isso pode reduzir a cobertura. A tela mostra sempre a cobertura verificada.',
+        ],
+      },
+      sugestao: {
+        titulo: 'Sugestão pela Força',
+        texto:
+          'O botão de sugestão preenche o universo a partir da tabela de força. É só um ponto de partida: você pode editar tudo, e as dezenas fixas são mantidas. A tabela descreve o passado e não diz nada sobre o próximo sorteio.',
+      },
+      salvar: {
+        titulo: 'Salvar, exportar e conferir',
+        texto:
+          'Dá para salvar os jogos em Meus jogos, até 1.000 jogos no total, exportar a lista em um arquivo .txt e conferir o conjunto com o histórico de concursos. A conferência mostra o que teria acontecido no passado.',
+      },
+    },
     dados: {
       titulo: 'De onde vêm os dados',
       resultadosRotulo: 'Resultados',

@@ -79,6 +79,7 @@ describe('Entenda: estrutura e acessibilidade', () => {
       'O que é o G-1',
       'O que é a evidência',
       'Como ler a tabela de força',
+      'O que é o fechamento',
       'De onde vêm os dados',
       'Instalar o app',
     ]);
@@ -104,6 +105,29 @@ describe('Entenda: estrutura e acessibilidade', () => {
     expect(texto(secao(alvo, 'Como ler a tabela de força'))).toContain(
       textos.entenda.leitura.exemploRotulo,
     );
+  });
+
+  it('explica o fechamento: o que é, cobertura, o que não é, regras, sugestão e limite de 1.000', async () => {
+    const { c, situacao } = await clienteComTabelas();
+    const alvo = montar(c, situacao);
+    const f = textos.entenda.fechamento;
+    const bloco = texto(secao(alvo, f.titulo));
+    for (const trecho of [
+      f.oQueE.texto,
+      ...f.cobertura.paragrafos,
+      ...f.naoSignifica.paragrafos,
+      ...f.regras.paragrafos,
+      f.sugestao.texto,
+      f.salvar.texto,
+    ])
+      expect(bloco).toContain(trecho);
+    expect(bloco).toContain('cobertura verificada');
+    expect(bloco).toContain('não aumenta a chance de acertar o sorteio');
+    expect(bloco).toContain('9 ou 10 dezenas da moldura e 5 ou 6 do miolo');
+    expect(bloco).toContain('1.000 jogos');
+    const baixo = bloco.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    expect(baixo).not.toMatch(/garant|certeza|palpite|\bdica|sorte\b|melhores\s+dezenas/);
+    expect(baixo).not.toMatch(/(?:menor|minimo)\s+(?:conjunto|numero)/);
   });
 
   it('explica os 5 graus nas 2 direções (frases importadas) e os 9 componentes', async () => {

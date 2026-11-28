@@ -258,6 +258,24 @@ concursos, janela)` com janelas 10/50/100/`'total'` (últimos N; com menos concu
   `forca.ordem` e `&ordem=g1`); o detalhe da dezena mostra o G-1 e a variação da dezena. Baixado junto da Força, com
   o mesmo sha256/bytes/cache. Sem o arquivo (ou de outro concurso que a tabela) a tela fica como antes, sem erro.
   Testes: `testes/ranking-posicoes.test.ts`, `telas/visao-g1.test.ts`, `telas/Forca.g1.test.ts`.
+- Aba Fechamento (Fase 9), rota `#/fechamento?loteria=lotofacil` (só Lotofácil; as outras loterias mostram aviso
+  e o botão "Usar a Lotofácil"). Módulos em `src/fechamento/`: `tipos.ts`, `combinacoes.ts`, `gerador.ts` (guloso
+  determinístico com restrições: fixas, grupo junto, grupo limitado e faixas), `verificador.ts` (confere a cobertura
+  por enumeração de todas as C(N,15) combinações do universo, independente do gerador), `faixa.ts` (regra Moldura e
+  miolo), `execucao.ts` + `fechamento.worker.ts` + `protocolo.ts` (execução em Web Worker), `saida.ts` (.txt).
+  Telas em `src/telas/`: `Fechamento.svelte` (formulário e resultado), `SeletorDezenas.svelte`, `SugestaoForca.svelte`
+  (sugestão pela `tabela_geral`, mantém as fixas), `SaidaFechamento.svelte` (salvar, exportar, conferir) e
+  `regra-moldura.ts`; escolhas do formulário ficam em memória (`estado-fechamento.ts`). O resultado traz só a
+  cobertura VERIFICADA (pode ser menor que a pedida) e o app nunca afirma que o conjunto é o menor possível;
+  o termo é sempre "cobertura" (a varredura de linguagem proíbe outras palavras). Execução: roda num Web Worker
+  (a tela não trava), com cancelamento, teto de 30 s e teto de 5.000 jogos (`TETO_TEMPO_MS`, `TETO_JOGOS`);
+  estourar um teto mostra aviso e nenhum resultado parcial; sem Worker roda na thread da tela (o teto de tempo
+  vale, o cancelamento é limitado). Salvar em Meus jogos: teto de 1.000 jogos somando todas as loterias
+  (`MAXIMO_JOGOS_SALVOS`); a tela diz quanto cabe antes de gravar e nada é gravado se o lote não cabe, a menos que
+  a pessoa escolha salvar só os primeiros. Regra Moldura e miolo: a moldura é a borda do volante 5x5 (16 dezenas) e
+  o miolo o centro 3x3 (9); só entram jogos com 9 a 10 da moldura e 5 a 6 do miolo; o percentual histórico mostrado
+  descreve o passado (conferido com `conferirJogo` sobre o histórico em cache) e a regra pode reduzir a cobertura.
+  Explicação para o usuário na Entenda (`textos.entenda.fechamento`).
 - Download sob demanda (`src/dados/sob-demanda.ts`): a abertura baixa só `index.json` +
   `ultimo.json` das 3 loterias. `tabela_geral` e `historico` vêm (1) quando a tela abre, por
   `sessao.garantir({ arquivos, loterias })` (devolve o cache se estiver sem rede), e (2) em
@@ -265,6 +283,18 @@ concursos, janela)` com janelas 10/50/100/`'total'` (últimos N; com menos concu
   `requestIdleCallback`, em silêncio, e nunca com Save-Data ligado. Assim o app inteiro funciona
   sem rede mesmo que o usuário só tenha aberto a Início.
 - `testes/`: fixtures (cópias de `publico/v1/`) e testes de dados.
+
+## Testar no celular e problemas conhecidos
+
+- Celular na rede local (`npm run dev -- --host` ou `npm run preview -- --host`): o endereço é
+  `http://<ip-do-PC>:porta`, que NÃO é contexto seguro, e `crypto.subtle` (usado na conferência de SHA-256 dos
+  dados) só existe em contexto seguro; sem ele a atualização dos dados falha. Duas saídas: (1) no Chrome do
+  Android abrir `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, ativar, informar a origem exata
+  (`http://<ip-do-PC>:porta`) e reiniciar o Chrome; ou (2) servir por HTTPS (ex.: GitHub Pages, ver abaixo).
+  Service worker e instalação como app também exigem HTTPS.
+- Testes: se o Vitest falhar com `failed to find the runner`, entre na pasta pelo caminho da raiz do
+  repositório (ex.: `cd /c/Users/<usuario>/Documents/Bots/spider/rust_spider && cd app`) e rode de novo; o
+  caminho pelo atalho/outro alias da pasta confunde o Vitest no Windows.
 
 ## Publicação (GitHub Pages)
 
