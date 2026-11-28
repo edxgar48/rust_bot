@@ -9,6 +9,8 @@ let montado: Record<string, unknown> | null = null;
 const esperar = (ms = 30) => new Promise((ok) => setTimeout(ok, ms));
 const abaAtiva = () =>
   document.querySelector('nav button[aria-current="page"]')?.textContent?.trim() ?? null;
+const botaoAjuda = () =>
+  document.querySelector<HTMLAnchorElement>('header a[aria-label="Entenda como o app funciona"]');
 const clicar = (rotulo: string) =>
   Array.from(document.querySelectorAll('nav button'))
     .find((b) => b.textContent?.includes(rotulo))
@@ -98,7 +100,9 @@ describe('App: navegação por hash', () => {
   it('abrir direto em #/entenda mostra a tela Entenda (sem rede: sem tabelas, sem quebrar)', async () => {
     montarApp('#/entenda');
     await esperar(60);
-    expect(abaAtiva()).toBe('Entenda');
+    // Nenhuma aba da barra fica ativa; o botão de ajuda do topo é que fica marcado.
+    expect(abaAtiva()).toBeNull();
+    expect(botaoAjuda()?.getAttribute('aria-current')).toBe('page');
     expect(document.querySelectorAll('h1')).toHaveLength(1);
     expect(document.querySelector('main h2')?.textContent).toBe('Entenda');
     const t = document.querySelector('main')?.textContent ?? '';
@@ -142,10 +146,11 @@ describe('App: navegação por hash', () => {
     await esperar();
     expect(location.hash).toBe('#/forca');
     expect(abaAtiva()).toBe('Força');
-    clicar('Entenda');
+    botaoAjuda()?.click();
     await esperar();
     expect(location.hash).toBe('#/entenda');
-    expect(abaAtiva()).toBe('Entenda');
+    expect(abaAtiva()).toBeNull();
+    expect(botaoAjuda()?.getAttribute('aria-current')).toBe('page');
 
     history.back();
     await esperar(100);
@@ -154,5 +159,34 @@ describe('App: navegação por hash', () => {
     history.back();
     await esperar(100);
     expect(abaAtiva()).toBe('Início');
+  });
+
+  it('a barra tem 5 abas (sem Entenda) e o botão de ajuda do topo tem rótulo e alvo para a Entenda', async () => {
+    montarApp('#/inicio');
+    await esperar();
+    const rotulos = Array.from(document.querySelectorAll('nav button')).map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(rotulos).toEqual(['Início', 'Força', 'Conferir', 'Estatísticas', 'Fechamento']);
+    const ajuda = botaoAjuda();
+    expect(ajuda?.getAttribute('aria-label')).toBe('Entenda como o app funciona');
+    expect(ajuda?.getAttribute('href')).toBe('#/entenda');
+    expect(ajuda?.getAttribute('aria-current')).toBeNull();
+    expect(document.querySelector('header')?.contains(ajuda ?? null)).toBe(true);
+  });
+
+  it('abrir em #/fechamento ativa a aba Fechamento e mostra a tela', async () => {
+    montarApp('#/fechamento?loteria=lotofacil');
+    await esperar(60);
+    expect(abaAtiva()).toBe('Fechamento');
+    expect(document.querySelector('main h2')?.textContent).toBe('Fechamento de jogos');
+    expect(botaoAjuda()?.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('link antigo #/conferir?...&secao=fechamento abre Conferir jogo, sem erro', async () => {
+    montarApp('#/conferir?loteria=lotofacil&secao=fechamento');
+    await esperar(60);
+    expect(abaAtiva()).toBe('Conferir');
+    expect(document.querySelector('main h2')?.textContent).toBe('Conferir jogo');
   });
 });

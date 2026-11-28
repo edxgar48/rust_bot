@@ -18,7 +18,6 @@
   } from '../lib/rotas';
   import { textos } from '../lib/textos';
   import ConferirJogo from './ConferirJogo.svelte';
-  import Fechamento from './Fechamento.svelte';
   import Historico from './Historico.svelte';
   import type { JogoInicial } from './jogo-inicial';
   import MeusJogos from './MeusJogos.svelte';
@@ -41,7 +40,6 @@
     { valor: 'jogo', rotulo: textos.conferir.secaoJogo },
     { valor: 'historico', rotulo: textos.conferir.secaoHistorico },
     { valor: 'jogos', rotulo: textos.conferir.secaoJogos },
-    { valor: 'fechamento', rotulo: textos.conferir.secaoFechamento },
   ];
 
   // Jogo salvo que o volante deve carregar na próxima abertura de Conferir jogo.
@@ -78,8 +76,6 @@
   <Historico {fonte} />
 {:else if secao === 'jogos'}
   <MeusJogos {jogos} {fonte} aoConferir={conferirSalvo} />
-{:else if secao === 'fechamento'}
-  <Fechamento {fonte} {jogos} />
 {:else}
   <ConferirJogo
     {fonte}

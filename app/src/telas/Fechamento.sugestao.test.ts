@@ -279,7 +279,7 @@ describe('Fechamento: sugestão pela Força (9.4)', () => {
   });
 
   it('outras loterias não mostram a sugestão', () => {
-    const alvo = montar(servidor, { hash: '#/conferir?loteria=quina&secao=fechamento' });
+    const alvo = montar(servidor, { hash: '#/fechamento?loteria=quina' });
     expect(texto(alvo)).not.toContain(s.titulo);
   });
 });

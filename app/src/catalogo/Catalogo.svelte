@@ -52,7 +52,7 @@
     forca: 'forca',
     conferir: 'conferir',
     estatisticas: 'estatisticas',
-    entenda: 'entenda',
+    fechamento: 'fechamento',
   } as const;
   const abas: AbaNavegacao<IdAba>[] = idsAbas.map((id) => ({
     id,

@@ -7,6 +7,7 @@ export type NomeIcone =
   | 'forca'
   | 'conferir'
   | 'estatisticas'
+  | 'fechamento'
   | 'entenda'
   | 'info'
   | 'baixar'

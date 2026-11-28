@@ -153,6 +153,19 @@ describe('varredura de linguagem: nada sugere previsão', () => {
     );
   });
 
+  it('fechamento: usa "cobertura", diz que não aumenta a chance e não afirma conjunto mínimo', () => {
+    expect(textos.avisos.naoPreveFechamento).toContain('não aumenta a chance de acertar o sorteio');
+    const doFechamento = [...todos]
+      .filter(([caminho]) => caminho.startsWith('textos.fechamento'))
+      .map(([, texto]) => semAcento(texto));
+    expect(doFechamento.length).toBeGreaterThan(30);
+    for (const texto of doFechamento) {
+      expect(texto).not.toMatch(/\bgarant/);
+      expect(texto).not.toMatch(/\b(?:menor|minimo)\s+(?:conjunto|numero)\b/);
+    }
+    expect(textos.fechamento.tela.metodo).toContain('Não afirmamos');
+  });
+
   it('legenda da faixa: 95% é a chance de CADA dezena, não a fração de dezenas dentro', () => {
     const legenda = textos.estatisticas.frequencia.legendaFaixa(4, 12);
     expect(legenda).toBe(

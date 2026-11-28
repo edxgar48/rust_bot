@@ -63,7 +63,9 @@ npm run preview    # serve dist/ localmente
   para vê-lo num build, `npm run build:catalogo && npm run preview:catalogo`
   (`dist-catalogo/`, ignorado pelo git). O build normal não contém o catálogo.
 - Telas e rotas (5.1): `src/lib/rotas.ts` (hash `#/inicio`, `#/forca`, `#/conferir`,
-  `#/estatisticas`, `#/entenda`; padrão `#/inicio`; puro e testado), `src/lib/datas.ts`
+  `#/estatisticas`, `#/fechamento`, `#/entenda`; padrão `#/inicio`; puro e testado). A barra tem 5 abas
+  (Início, Força, Conferir, Estatísticas, Fechamento); a Entenda (`#/entenda`) abre pelo botão "?" do cabeçalho
+  (`componentes/BotaoAjuda.svelte`, link de hash com `aria-current`) e, nela, nenhuma aba fica ativa, `src/lib/datas.ts`
   (AAAA-MM-DD para dd/mm/aaaa sem `Date`), `src/telas/Inicio.svelte` + `inicio.ts` (estado de
   sincronização -> o que a tela mostra). As outras abas são placeholders.
 - Tabela de força (5.2): `src/telas/Forca.svelte` + `forca.ts` (visão pura: `tabela_geral` validada ->
@@ -333,7 +335,7 @@ de dados ficam no IndexedDB e não são tocados pelo deploy.
 ### Checklist no celular (a fazer pelo usuário; HTTPS real, nada disto foi testado em aparelho)
 
 - Abrir a URL no celular: a Início mostra o último concurso das 3 loterias; abas Força, Conferir, Estatísticas
-  e Entenda abrem; recarregar numa aba continua nela.
+  e Fechamento abrem, e o botão "?" do topo abre a Entenda; recarregar numa aba continua nela.
 - Android (Chrome): menu, "Instalar app" (ou o botão "Instalar app" na Início). Ícone com o desenho inteiro
   (versão maskable), abre em tela cheia sem barra do navegador, splash com fundo claro.
 - iOS (Safari): Compartilhar, "Adicionar à Tela de Início". Ícone correto; a tela de abertura pode ficar

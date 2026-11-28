@@ -77,9 +77,9 @@ afterEach(() => {
 });
 
 describe('aba Conferir: seções', () => {
-  it('oferece Conferir jogo, Histórico, Meus jogos e Fechamento; o hash escolhe a seção', async () => {
+  it('oferece Conferir jogo, Histórico e Meus jogos (sem Fechamento); o hash escolhe a seção', async () => {
     const alvo = montar(new RepositorioIndexedDB(new IDBFactory()));
-    expect(secoes(alvo)).toEqual(['Conferir jogo', 'Histórico', 'Meus jogos', 'Fechamento']);
+    expect(secoes(alvo)).toEqual(['Conferir jogo', 'Histórico', 'Meus jogos']);
     expect(texto(alvo.querySelector('h2'))).toBe('Conferir jogo');
     await ir('&secao=jogos');
     expect(texto(alvo.querySelector('h2'))).toBe(textos.jogos.titulo);
@@ -87,6 +87,15 @@ describe('aba Conferir: seções', () => {
     expect(texto(alvo.querySelector('h2'))).toBe(textos.historico.titulo);
     await ir('');
     expect(texto(alvo.querySelector('h2'))).toBe('Conferir jogo');
+  });
+
+  it('link antigo com &secao=fechamento cai em Conferir jogo, sem erro', async () => {
+    const alvo = montar(new RepositorioIndexedDB(new IDBFactory()));
+    await ir('&secao=fechamento');
+    expect(texto(alvo.querySelector('h2'))).toBe('Conferir jogo');
+    expect(
+      alvo.querySelector('.secoes [role="radio"][aria-checked="true"]')?.textContent,
+    ).toContain('Conferir jogo');
   });
 });
 

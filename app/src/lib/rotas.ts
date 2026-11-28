@@ -1,13 +1,18 @@
 // Roteamento mínimo por hash: #/inicio, #/forca, #/conferir, #/estatisticas,
-// #/entenda. Funções puras (sem window), para testar sem navegador.
+// #/fechamento e #/entenda (esta fora da barra: abre pelo botão de ajuda do topo).
+// Funções puras (sem window), para testar sem navegador.
 import { SLUGS, type Slug } from '../dados/tipos';
 import { JANELAS_ESTATISTICA, type JanelaEstatistica } from '../estatisticas/estatisticas';
-import { idsAbas, type IdAba } from './textos';
+import { idsAbas } from './textos';
 
-export const ROTA_PADRAO: IdAba = 'inicio';
+/** Rotas: as abas da barra mais a Entenda (aberta pelo botão de ajuda). */
+export const ROTAS = [...idsAbas, 'entenda'] as const;
+export type IdRota = (typeof ROTAS)[number];
+
+export const ROTA_PADRAO: IdRota = 'inicio';
 
 /** Hash da rota ("#/forca"). */
-export function hashDaRota(rota: IdAba): string {
+export function hashDaRota(rota: IdRota): string {
   return `#/${rota}`;
 }
 
@@ -15,10 +20,10 @@ export function hashDaRota(rota: IdAba): string {
  * Rota correspondente a um `location.hash`. Vazio, "#/", desconhecido ou
  * malformado cai na rota padrão. Barra final e parâmetros (`?x`) são ignorados.
  */
-export function rotaDoHash(hash: string): IdAba {
+export function rotaDoHash(hash: string): IdRota {
   const m = /^#\/([^/?#]*)\/?(?:[?#].*)?$/.exec(hash);
   const nome = m?.[1] ?? '';
-  return (idsAbas as readonly string[]).includes(nome) ? (nome as IdAba) : ROTA_PADRAO;
+  return ROTAS.find((r) => r === nome) ?? ROTA_PADRAO;
 }
 
 /** Loteria padrão das telas que têm seletor de loteria. */
@@ -94,8 +99,11 @@ export function hashDaForca(slug: Slug, opcoes: OpcoesHashForca = {}): string {
   return hash;
 }
 
-/** Seções da aba Conferir: conferir um jogo (padrão), histórico de concursos, jogos salvos e fechamento (Lotofácil). */
-export const SECOES_CONFERIR = ['jogo', 'historico', 'jogos', 'fechamento'] as const;
+/**
+ * Seções da aba Conferir: conferir um jogo (padrão), histórico de concursos e jogos salvos.
+ * O Fechamento é aba própria (#/fechamento); o antigo "&secao=fechamento" cai em Conferir jogo.
+ */
+export const SECOES_CONFERIR = ['jogo', 'historico', 'jogos'] as const;
 export type SecaoConferir = (typeof SECOES_CONFERIR)[number];
 export const SECAO_CONFERIR_PADRAO: SecaoConferir = 'jogo';
 
@@ -121,13 +129,12 @@ export function hashDosJogos(slug: Slug): string {
   return `${hashDoJogo(slug)}&secao=jogos`;
 }
 
-/** Hash da aba Conferir na seção Fechamento: "#/conferir?loteria=lotofacil&secao=fechamento". */
+/** Hash da aba Fechamento: "#/fechamento?loteria=lotofacil". */
 export function hashDoFechamento(slug: Slug): string {
-  return `${hashDoJogo(slug)}&secao=fechamento`;
+  return `${hashDaRota('fechamento')}?loteria=${slug}`;
 }
 
 export function hashDaSecaoConferir(secao: SecaoConferir, slug: Slug): string {
-  if (secao === 'fechamento') return hashDoFechamento(slug);
   if (secao === 'historico') return hashDoHistorico(slug);
   if (secao === 'jogos') return hashDosJogos(slug);
   return hashDoJogo(slug);

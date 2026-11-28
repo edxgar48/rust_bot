@@ -29,13 +29,7 @@
   } from '../fechamento';
   import type { RepositorioJogos } from '../jogos/repositorio';
   import { gravarLoteriaGuardada, lerLoteriaGuardada } from '../lib/loteria-guardada';
-  import {
-    LOTERIA_PADRAO,
-    hashDoFechamento,
-    loteriaDoHash,
-    rotaDoHash,
-    secaoConferirDoHash,
-  } from '../lib/rotas';
+  import { LOTERIA_PADRAO, hashDoFechamento, loteriaDoHash, rotaDoHash } from '../lib/rotas';
   import { textos } from '../lib/textos';
   import type { ResumoDoConjunto } from './conferir-conjunto';
   import { guardarEstadoFechamento, lerEstadoFechamento } from './estado-fechamento';
@@ -326,8 +320,7 @@
   }
 
   function aoMudarHash(): void {
-    if (rotaDoHash(location.hash) !== 'conferir') return;
-    if (secaoConferirDoHash(location.hash) !== 'fechamento') return;
+    if (rotaDoHash(location.hash) !== 'fechamento') return;
     const daUrl = loteriaDoHash(location.hash);
     if (daUrl !== null && daUrl !== loteria) loteria = daUrl;
   }

@@ -33,7 +33,7 @@ const executar = vi.mocked(nucleo.executarFechamento);
 const executarReal = executar.getMockImplementation()!;
 
 let servidor = new ServidorFalso();
-function montar(hash = '#/conferir?loteria=lotofacil&secao=fechamento'): HTMLElement {
+function montar(hash = '#/fechamento?loteria=lotofacil'): HTMLElement {
   return montarApoio(servidor, { hash });
 }
 const pausa = (ms = 20) => new Promise((ok) => setTimeout(ok, ms));
@@ -111,7 +111,7 @@ describe('Fechamento: estado inicial e Lotofácil', () => {
   });
 
   it('o hash decide a loteria; outras loterias mostram mensagem e podem voltar para a Lotofácil', () => {
-    const alvo = montar('#/conferir?loteria=quina&secao=fechamento');
+    const alvo = montar('#/fechamento?loteria=quina');
     expect(texto(alvo)).toContain(t.indisponivel('Quina'));
     expect(alvo.querySelector('.volante')).toBeNull();
     expect(botao(alvo, t.calcular)).toBeUndefined();
@@ -120,7 +120,7 @@ describe('Fechamento: estado inicial e Lotofácil', () => {
 
     botao(alvo, t.irParaLotofacil)!.click();
     flushSync();
-    expect(location.hash).toBe('#/conferir?loteria=lotofacil&secao=fechamento');
+    expect(location.hash).toBe('#/fechamento?loteria=lotofacil');
     expect(universoEl(alvo).querySelectorAll('button[aria-pressed]')).toHaveLength(25);
   });
 
@@ -128,7 +128,7 @@ describe('Fechamento: estado inicial e Lotofácil', () => {
     const alvo = montar();
     radio(alvo, 'Mega-Sena').click();
     flushSync();
-    expect(location.hash).toBe('#/conferir?loteria=megasena&secao=fechamento');
+    expect(location.hash).toBe('#/fechamento?loteria=megasena');
     expect(texto(alvo)).toContain(t.indisponivel('Mega-Sena'));
   });
 });

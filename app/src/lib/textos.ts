@@ -31,7 +31,11 @@ export const textos = {
     forca: 'Força',
     conferir: 'Conferir',
     estatisticas: 'Estatísticas',
-    entenda: 'Entenda',
+    fechamento: 'Fechamento',
+  },
+  // Botão de ajuda do cabeçalho: abre a tela Entenda (#/entenda), que não fica na barra.
+  ajuda: {
+    abrirEntenda: 'Entenda como o app funciona',
   },
   sincronizacao: {
     titulo: 'Situação dos dados',
@@ -558,7 +562,6 @@ export const textos = {
     secaoJogo: 'Conferir jogo',
     secaoHistorico: 'Histórico',
     secaoJogos: 'Meus jogos',
-    secaoFechamento: 'Fechamento',
     titulo: 'Conferir jogo',
     subtitulo: (loteria: string, minimo: number, maximo: number) =>
       minimo === maximo

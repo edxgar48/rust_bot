@@ -5,6 +5,8 @@ import {
   dezenaDoHash,
   exibicaoDoHash,
   ROTA_PADRAO,
+  ROTAS,
+  SECOES_CONFERIR,
   ehSlug,
   hashDaEvidencia,
   janelaDoHash,
@@ -32,9 +34,16 @@ describe('rotas por hash', () => {
       '#/forca',
       '#/conferir',
       '#/estatisticas',
-      '#/entenda',
+      '#/fechamento',
     ]);
     for (const id of idsAbas) expect(rotaDoHash(hashDaRota(id))).toBe(id);
+  });
+
+  it('a Entenda é rota, mas não é aba da barra', () => {
+    expect((idsAbas as readonly string[]).includes('entenda')).toBe(false);
+    expect(hashDaRota('entenda')).toBe('#/entenda');
+    expect(rotaDoHash('#/entenda')).toBe('entenda');
+    expect(ROTAS).toEqual([...idsAbas, 'entenda']);
   });
 
   it('vazio, "#", "#/" e desconhecido caem no padrão (#/inicio)', () => {
@@ -168,12 +177,18 @@ describe('forma de exibição e dezena na URL da Força', () => {
     expect(hashDaSecaoConferir('jogos', 'lotofacil')).toBe(hashDosJogos('lotofacil'));
   });
 
-  it('Fechamento: #/conferir?loteria=lotofacil&secao=fechamento', () => {
-    expect(hashDoFechamento('lotofacil')).toBe('#/conferir?loteria=lotofacil&secao=fechamento');
-    expect(rotaDoHash(hashDoFechamento('quina'))).toBe('conferir');
+  it('Fechamento é aba própria: #/fechamento?loteria=lotofacil', () => {
+    expect(hashDoFechamento('lotofacil')).toBe('#/fechamento?loteria=lotofacil');
+    expect(rotaDoHash(hashDoFechamento('quina'))).toBe('fechamento');
     expect(loteriaDoHash(hashDoFechamento('quina'))).toBe('quina');
-    expect(secaoConferirDoHash(hashDoFechamento('quina'))).toBe('fechamento');
-    expect(hashDaSecaoConferir('fechamento', 'lotofacil')).toBe(hashDoFechamento('lotofacil'));
+  });
+
+  it('o antigo #/conferir?...&secao=fechamento cai em Conferir jogo (sem erro)', () => {
+    const antigo = '#/conferir?loteria=quina&secao=fechamento';
+    expect(rotaDoHash(antigo)).toBe('conferir');
+    expect(secaoConferirDoHash(antigo)).toBe('jogo');
+    expect(loteriaDoHash(antigo)).toBe('quina');
+    expect((SECOES_CONFERIR as readonly string[]).includes('fechamento')).toBe(false);
   });
 
   it('secaoConferirDoHash: ausente ou inválida cai em Conferir jogo', () => {

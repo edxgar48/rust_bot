@@ -2,15 +2,17 @@
   import { onMount, untrack, type Component } from 'svelte';
   import Aviso from './componentes/Aviso.svelte';
   import BarraNavegacao from './componentes/BarraNavegacao.svelte';
+  import BotaoAjuda from './componentes/BotaoAjuda.svelte';
   import SeletorTema from './componentes/SeletorTema.svelte';
   import type { AbaNavegacao, NomeIcone } from './componentes/tipos';
-  import { hashDaRota, rotaDoHash } from './lib/rotas';
+  import { hashDaRota, rotaDoHash, type IdRota } from './lib/rotas';
   import { idsAbas, textos, type IdAba } from './lib/textos';
   import { registrarServiceWorker } from './pwa';
   import { criarSessao } from './sessao.svelte';
   import Conferir from './telas/Conferir.svelte';
   import Entenda from './telas/Entenda.svelte';
   import Estatisticas from './telas/Estatisticas.svelte';
+  import Fechamento from './telas/Fechamento.svelte';
   import Forca from './telas/Forca.svelte';
   import Inicio from './telas/Inicio.svelte';
 
@@ -19,7 +21,7 @@
     forca: 'forca',
     conferir: 'conferir',
     estatisticas: 'estatisticas',
-    entenda: 'entenda',
+    fechamento: 'fechamento',
   };
   const abas: AbaNavegacao<IdAba>[] = idsAbas.map((id) => ({
     id,
@@ -27,7 +29,8 @@
     icone: iconesDasAbas[id],
   }));
 
-  let abaAtual = $state<IdAba>(rotaDoHash(location.hash));
+  // Rota atual. Na Entenda (aberta pelo botão de ajuda) nenhuma aba da barra fica ativa.
+  let abaAtual = $state<IdRota>(rotaDoHash(location.hash));
   let atualizacaoPronta = $state(false);
   let catalogo = $state<Component | null>(null);
   const sessao = criarSessao();
@@ -49,7 +52,7 @@
 
   // Trocar de aba muda o hash (uma entrada no histórico: o botão voltar do
   // navegador funciona); quem atualiza a aba é o evento hashchange.
-  function irPara(id: IdAba): void {
+  function irPara(id: IdRota): void {
     if (id !== abaAtual) location.hash = hashDaRota(id);
   }
 
@@ -76,7 +79,14 @@
   <div class="app">
     <header class="topo">
       <h1 class="marca">{textos.appNome}</h1>
-      <SeletorTema />
+      <div class="acoes">
+        <BotaoAjuda
+          rotulo={textos.ajuda.abrirEntenda}
+          href={hashDaRota('entenda')}
+          ativo={abaAtual === 'entenda'}
+        />
+        <SeletorTema />
+      </div>
     </header>
 
     <main id="conteudo" aria-labelledby="titulo-aba">
@@ -96,6 +106,8 @@
         <Forca fonte={sessao} />
       {:else if abaAtual === 'conferir'}
         <Conferir fonte={sessao} jogos={sessao.jogos} />
+      {:else if abaAtual === 'fechamento'}
+        <Fechamento fonte={sessao} jogos={sessao.jogos} />
       {:else if abaAtual === 'entenda'}
         <Entenda
           fonte={sessao}
@@ -130,6 +142,10 @@
     gap: var(--esp-2);
     padding: var(--esp-2) var(--esp-2) var(--esp-2) var(--esp-4);
     background: var(--cor-cont);
+  }
+  .acoes {
+    display: flex;
+    align-items: center;
   }
   .marca {
     font: var(--fonte-titulo-m);

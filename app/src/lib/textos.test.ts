@@ -18,7 +18,7 @@ describe('textos', () => {
       'Força',
       'Conferir',
       'Estatísticas',
-      'Entenda',
+      'Fechamento',
     ]);
   });
 });
