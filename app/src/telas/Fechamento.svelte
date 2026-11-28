@@ -437,6 +437,7 @@
       <SugestaoForca
         {fonte}
         {universo}
+        {fixas}
         {juntos}
         {limitados}
         ocupado={calculando}

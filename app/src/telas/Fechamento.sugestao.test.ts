@@ -119,25 +119,111 @@ describe('Fechamento: sugestão pela Força (9.4)', () => {
     }
   });
 
-  it('a sugestão troca o universo anterior e preserva as fixas; a que ficou fora é avisada', async () => {
+  // Decisão do usuário 2026-11-27: a sugestão mantém as fixas (nunca sobra fixa fora do universo).
+  const piores = (n: number): number[] =>
+    topo(25)
+      .filter((d) => !topo(25 - n).includes(d))
+      .slice(0, n);
+
+  it('sem fixas: a sugestão é a de sempre (mensagem sem "mantidas")', async () => {
+    const alvo = montar(servidor);
+    await aguardarTabela(alvo);
+    botaoSugerir(alvo).click();
+    flushSync();
+    expect(universoMarcado(alvo)).toEqual(topo(18));
+    expect(texto(alvo)).toContain(s.aplicada(18, 3804));
+    expect(texto(alvo)).not.toContain('mantida');
+  });
+
+  it('fixas dentro das melhores: universo igual ao das melhores, com a contagem na mensagem', async () => {
+    const alvo = montar(servidor);
+    await aguardarTabela(alvo);
+    marcar(secaoEl(alvo, 'titulo-fixas'), [25, 3]); // as duas primeiras da tabela
+    botaoSugerir(alvo).click();
+    flushSync();
+    expect(universoMarcado(alvo)).toEqual(topo(18));
+    expect(texto(alvo)).toContain(s.aplicadaComFixas(18, 16, 2, 3804));
+    expect(texto(alvo)).toContain(t.grupos.fixas.resumo(2));
+    expect(botao(alvo, t.calcular)!.disabled).toBe(false);
+  });
+
+  it('fixas fora das melhores: ficam no universo, as melhores completam e Calcular segue liberado', async () => {
+    const alvo = montar(servidor);
+    await aguardarTabela(alvo);
+    const fixas = piores(2);
+    expect(topo(18)).not.toContain(fixas[0]);
+    marcar(secaoEl(alvo, 'titulo-fixas'), fixas); // entram sozinhas no universo
+    botaoSugerir(alvo).click();
+    flushSync();
+    const esperado = [...fixas, ...topo(16)].sort((a, b) => a - b);
+    expect(universoMarcado(alvo)).toEqual(esperado);
+    expect(texto(alvo)).toContain(s.aplicadaComFixas(18, 16, 2, 3804));
+    expect(texto(alvo)).not.toContain(
+      t.grupos.fixas.foraDoUniverso(fixas.map((d) => String(d).padStart(2, '0')).join(' ')),
+    );
+    expect(botao(alvo, t.calcular)!.disabled).toBe(false);
+    expect(texto(alvo)).not.toMatch(/garant/i);
+  });
+
+  it('a sugestão troca o universo anterior, mas mantém as fixas que estavam nele', async () => {
     const alvo = montar(servidor);
     marcar(universoEl(alvo), faixa(1, 21));
-    marcar(secaoEl(alvo, 'titulo-fixas'), [1, 2]);
+    const fixas = piores(1);
+    marcar(secaoEl(alvo, 'titulo-fixas'), fixas);
     await aguardarTabela(alvo);
     escolherQuantidade(alvo, 16);
     botaoSugerir(alvo).click();
     flushSync();
-    const novo = topo(16);
-    expect(universoMarcado(alvo)).toEqual(novo);
-    // Decisão do usuário 2026-11-25: mudar o universo não apaga as fixas.
-    expect(texto(alvo)).toContain(t.grupos.fixas.resumo(2));
-    const fora = [1, 2].filter((d) => !novo.includes(d));
-    if (fora.length > 0) {
-      expect(texto(alvo)).toContain(
-        t.grupos.fixas.foraDoUniverso(fora.map((d) => String(d).padStart(2, '0')).join(' ')),
-      );
-      expect(botao(alvo, t.calcular)!.disabled).toBe(true);
-    }
+    expect(universoMarcado(alvo)).toEqual([...fixas, ...topo(15)].sort((a, b) => a - b));
+    expect(texto(alvo)).toContain(s.aplicadaComFixas(16, 15, 1, 3804));
+  });
+
+  it('fixas == N: o universo é só as fixas', async () => {
+    const alvo = montar(servidor);
+    await aguardarTabela(alvo);
+    escolherQuantidade(alvo, 16);
+    const fixas = piores(16);
+    marcar(secaoEl(alvo, 'titulo-fixas'), fixas);
+    botaoSugerir(alvo).click();
+    flushSync();
+    expect(universoMarcado(alvo)).toEqual([...fixas].sort((a, b) => a - b));
+    expect(texto(alvo)).toContain(s.aplicadaComFixas(16, 0, 16, 3804));
+    expect(botao(alvo, t.calcular)!.disabled).toBe(false);
+  });
+
+  it('fixas > N: não sobrescreve o universo e avisa em texto; some ao mexer nas escolhas', async () => {
+    const alvo = montar(servidor);
+    await aguardarTabela(alvo);
+    escolherQuantidade(alvo, 16);
+    const fixas = piores(17);
+    marcar(secaoEl(alvo, 'titulo-fixas'), fixas); // 17 fixas levam 17 dezenas ao universo
+    const antes = universoMarcado(alvo);
+    expect(antes).toHaveLength(17);
+    botaoSugerir(alvo).click();
+    flushSync();
+    expect(universoMarcado(alvo)).toEqual(antes);
+    expect(texto(alvo)).toContain(s.fixasExcedem(17, 16));
+    expect(alvo.querySelector('#titulo-grupos-evidencia')).toBeNull();
+    // Pedir mais dezenas resolve: o aviso some e a sugestão vale.
+    escolherQuantidade(alvo, 18);
+    expect(texto(alvo)).not.toContain(s.fixasExcedem(17, 16));
+    botaoSugerir(alvo).click();
+    flushSync();
+    expect(universoMarcado(alvo)).toHaveLength(18);
+    expect(fixas.every((d) => universoMarcado(alvo).includes(d))).toBe(true);
+  });
+
+  it('mexer no universo à mão ainda bloqueia Calcular por fixa fora', async () => {
+    const alvo = montar(servidor);
+    await aguardarTabela(alvo);
+    const [fixa] = piores(1);
+    marcar(secaoEl(alvo, 'titulo-fixas'), [fixa!]);
+    botaoSugerir(alvo).click();
+    flushSync();
+    bola(universoEl(alvo), fixa!).click(); // tira a fixa do universo à mão
+    flushSync();
+    expect(botao(alvo, t.calcular)!.disabled).toBe(true);
+    expect(texto(alvo)).toContain(t.grupos.fixas.foraDoUniverso(String(fixa).padStart(2, '0')));
   });
 
   it('depois de sugerir, lista os grupos de evidência do universo e eles viram grupos comuns', async () => {

@@ -984,13 +984,22 @@ export const textos = {
         opcaoQuantidade: (quantidade: number) => `${quantidade} dezenas`,
         botao: (quantidade: number) => `Sugerir ${quantidade} dezenas pela Força`,
         substitui:
-          'A sugestão troca o universo marcado agora. Fixas e grupos ficam como estão: nos grupos, as dezenas que ficarem fora do universo não contam, e uma fixa fora do universo precisa ser resolvida antes de calcular.',
+          'A sugestão troca o universo marcado agora, mas mantém as fixas: elas entram no universo e as melhores da tabela completam o resto. Os grupos ficam como estão: as dezenas que ficarem fora do universo não contam.',
         carregando: 'Carregando a tabela de Força…',
         indisponivel:
           'A tabela de Força não está disponível agora, então a sugestão fica indisponível. O fechamento continua funcionando com as dezenas que você marcar no volante.',
         tentarDeNovo: 'Tentar de novo',
         aplicada: (quantidade: number, concurso: number) =>
           `${quantidade} dezenas marcadas pela posição na tabela de Força (próximo concurso ${concurso}). Edite à vontade.`,
+        aplicadaComFixas: (
+          quantidade: number,
+          sugeridas: number,
+          mantidas: number,
+          concurso: number,
+        ) =>
+          `${quantidade} dezenas: ${sugeridas} ${sugeridas === 1 ? 'sugerida' : 'sugeridas'} pela Força e ${mantidas} ${mantidas === 1 ? 'mantida' : 'mantidas'} por ${mantidas === 1 ? 'ser fixa' : 'serem fixas'} (próximo concurso ${concurso}). Edite à vontade.`,
+        fixasExcedem: (fixas: number, quantidade: number) =>
+          `Você marcou ${fixas} fixas, mais que as ${quantidade} dezenas pedidas, então o universo não foi alterado. Aumente a quantidade de dezenas ou remova fixas para sugerir pela Força.`,
         grupos: {
           titulo: 'Grupos de evidência no universo',
           ajuda:

@@ -67,6 +67,79 @@ describe('sugerirUniverso', () => {
     expect(sugerirUniverso(curta, 17)).not.toBeNull();
   });
 
+  describe('com fixas (decisão do usuário 2026-11-27: a sugestão mantém as fixas)', () => {
+    const ranking = [...bruto.dezenas].sort((a, b) => a.posicao - b.posicao).map((d) => d.dezena);
+    const ordenado = (l: number[]): number[] => [...l].sort((a, b) => a - b);
+
+    it('sem fixas: igual ao comportamento sem o argumento', () => {
+      for (const n of [16, 18, 21]) {
+        const s = sugerirUniverso(tabela, n, [])!;
+        expect(s.universo).toEqual(topo(n));
+        expect(s.universo).toEqual(sugerirUniverso(tabela, n)!.universo);
+        expect(s.sugeridas).toBe(n);
+        expect(s.mantidas).toBe(0);
+        expect(s.fixasExcedem).toBe(false);
+      }
+    });
+
+    it('fixas entre as melhores: o universo é o mesmo das N melhores', () => {
+      const fixas = [25, 3]; // posições 1 e 2 na fixture
+      const s = sugerirUniverso(tabela, 18, fixas)!;
+      expect(s.universo).toEqual(topo(18));
+      expect(s.mantidas).toBe(2);
+      expect(s.sugeridas).toBe(16);
+    });
+
+    it('fixas fora das melhores: entram, e as melhores completam até N (as piores saem)', () => {
+      const fixas = ranking.slice(-2); // as duas piores posições da tabela
+      expect(topo(18)).not.toContain(fixas[0]);
+      expect(topo(18)).not.toContain(fixas[1]);
+      const s = sugerirUniverso(tabela, 18, fixas)!;
+      // À parte: fixas + as 16 primeiras do ranking (nenhuma delas é fixa).
+      expect(s.universo).toEqual(ordenado([...fixas, ...ranking.slice(0, 16)]));
+      expect(s.universo).toHaveLength(18);
+      expect(fixas.every((d) => s.universo.includes(d))).toBe(true);
+      expect(s.sugeridas).toBe(16);
+      expect(s.mantidas).toBe(2);
+      expect(s.fixasExcedem).toBe(false);
+    });
+
+    it('mistura de fixa dentro e fora: não repete nem conta duas vezes', () => {
+      const pior = ranking[ranking.length - 1]!;
+      const s = sugerirUniverso(tabela, 16, [ranking[0]!, pior, pior])!;
+      expect(s.universo).toEqual(ordenado([pior, ...ranking.slice(0, 15)]));
+      expect(new Set(s.universo).size).toBe(16);
+      expect(s.mantidas).toBe(2);
+      expect(s.sugeridas).toBe(14);
+    });
+
+    it('fixas == N: o universo é só as fixas', () => {
+      const fixas = ranking.slice(-16);
+      const s = sugerirUniverso(tabela, 16, fixas)!;
+      expect(s.universo).toEqual(ordenado(fixas));
+      expect(s.sugeridas).toBe(0);
+      expect(s.mantidas).toBe(16);
+      expect(s.fixasExcedem).toBe(false);
+    });
+
+    it('fixas > N: nada é sugerido e fixasExcedem avisa', () => {
+      const s = sugerirUniverso(tabela, 16, ranking.slice(0, 17))!;
+      expect(s.fixasExcedem).toBe(true);
+      expect(s.universo).toEqual([]);
+      expect(s.mantidas).toBe(17);
+    });
+
+    it('nunca sobra fixa fora do universo sugerido', () => {
+      for (let n = 16; n <= 21; n++) {
+        for (const fixas of [[], ranking.slice(-3), ranking.slice(5, 9), ranking.slice(0, n)]) {
+          const s = sugerirUniverso(tabela, n, fixas)!;
+          expect(fixas.every((d) => s.universo.includes(d))).toBe(true);
+          expect(s.universo).toHaveLength(n);
+        }
+      }
+    });
+  });
+
   it('não altera a tabela recebida', () => {
     const copia = JSON.stringify(tabela);
     sugerirUniverso(tabela, 18);

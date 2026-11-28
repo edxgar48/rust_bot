@@ -11,10 +11,19 @@ import { linhasDaTabela } from './forca';
 export const QUANTIDADE_SUGERIDA_PADRAO = 18;
 
 export interface UniversoSugerido {
-  /** As `quantidade` dezenas mais bem posicionadas, em ordem crescente de dezena (a do volante). */
+  /**
+   * As fixas mais as melhores por posição que ainda não são fixas, até `quantidade`, em ordem
+   * crescente de dezena (a do volante). Vazio quando `fixasExcedem` (nada a aplicar).
+   */
   readonly universo: readonly number[];
   /** Próximo concurso a que a tabela se refere. */
   readonly concurso: number;
+  /** Quantas dezenas vieram da posição na tabela (as demais são fixas mantidas). */
+  readonly sugeridas: number;
+  /** Quantas fixas foram mantidas no universo. */
+  readonly mantidas: number;
+  /** Há mais fixas que `quantidade`: o universo não deve ser sobrescrito. */
+  readonly fixasExcedem: boolean;
 }
 
 /** Inteiro de 16 a 21 (a faixa do universo do fechamento). */
@@ -25,22 +34,33 @@ export function quantidadeValida(quantidade: number): boolean {
 }
 
 /**
- * As `quantidade` primeiras dezenas por posição (1 = mais forte). `null` se a quantidade está
- * fora de 16 a 21 ou se a tabela tem menos dezenas que isso.
+ * Universo de `quantidade` dezenas que MANTÉM as fixas (decisão do usuário 2026-11-27): as fixas
+ * mais as primeiras por posição (1 = mais forte) que ainda não são fixas, até completar. Com
+ * fixas == quantidade, o universo é só as fixas; com fixas > quantidade, `fixasExcedem` e nada é
+ * sugerido. `null` se a quantidade está fora de 16 a 21 ou se a tabela tem menos dezenas que isso.
  */
 export function sugerirUniverso(
   tabela: TabelaGeralV1,
   quantidade: number,
+  fixas: readonly number[] = [],
 ): UniversoSugerido | null {
   if (!quantidadeValida(quantidade)) return null;
   const linhas = linhasDaTabela(tabela);
   if (linhas.length < quantidade) return null;
+  const unicas = [...new Set(fixas)];
+  const base = { concurso: tabela.concurso, mantidas: unicas.length };
+  if (unicas.length > quantidade) {
+    return { ...base, universo: [], sugeridas: 0, fixasExcedem: true };
+  }
+  const completar = linhas
+    .map((l) => l.dezena)
+    .filter((d) => !unicas.includes(d))
+    .slice(0, quantidade - unicas.length);
   return {
-    universo: linhas
-      .slice(0, quantidade)
-      .map((l) => l.dezena)
-      .sort((a, b) => a - b),
-    concurso: tabela.concurso,
+    ...base,
+    universo: [...unicas, ...completar].sort((a, b) => a - b),
+    sugeridas: completar.length,
+    fixasExcedem: false,
   };
 }
 

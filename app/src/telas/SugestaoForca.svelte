@@ -18,6 +18,8 @@
     };
     /** Universo marcado agora (os grupos sugeridos só usam dezenas dele). */
     universo: readonly number[];
+    /** Fixas marcadas: a sugestão as mantém no universo. */
+    fixas: readonly number[];
     juntos: readonly (readonly number[])[];
     limitados: readonly { readonly dezenas: readonly number[] }[];
     /** Cálculo em andamento: nada aqui pode mexer nas escolhas. */
@@ -34,6 +36,7 @@
   let {
     fonte,
     universo,
+    fixas,
     juntos,
     limitados,
     ocupado = false,
@@ -60,8 +63,12 @@
   const grupos = $derived(
     visao.tipo === 'conteudo' && usada ? sugerirGrupos(visao.tabela, universo) : [],
   );
+  /** Chave do aviso de fixas demais: vale só enquanto universo, fixas e quantidade não mudam. */
+  const chaveAtual = (): string => `excede|${universo.join(',')}|${fixas.join(',')}|${quantidade}`;
   const mensagem = $derived(
-    marcado !== null && marcado.chave === universo.join(',') ? marcado.texto : null,
+    marcado !== null && (marcado.chave === universo.join(',') || marcado.chave === chaveAtual())
+      ? marcado.texto
+      : null,
   );
 
   /** A tabela vem do cache na hora e só depois é sincronizada (a tela não espera a rede). */
@@ -91,13 +98,29 @@
 
   function sugerir(): void {
     if (visao.tipo !== 'conteudo') return;
-    const sugestao = sugerirUniverso(visao.tabela, quantidade);
+    const sugestao = sugerirUniverso(visao.tabela, quantidade, fixas);
     if (sugestao === null) return;
+    if (sugestao.fixasExcedem) {
+      // Não sobrescreve o universo: só avisa, enquanto universo, fixas e quantidade não mudam.
+      marcado = {
+        chave: chaveAtual(),
+        texto: t.fixasExcedem(sugestao.mantidas, quantidade),
+      };
+      return;
+    }
     aoSugerir(sugestao.universo);
     usada = true;
     marcado = {
       chave: sugestao.universo.join(','),
-      texto: t.aplicada(sugestao.universo.length, sugestao.concurso),
+      texto:
+        sugestao.mantidas === 0
+          ? t.aplicada(sugestao.universo.length, sugestao.concurso)
+          : t.aplicadaComFixas(
+              sugestao.universo.length,
+              sugestao.sugeridas,
+              sugestao.mantidas,
+              sugestao.concurso,
+            ),
     };
   }
 

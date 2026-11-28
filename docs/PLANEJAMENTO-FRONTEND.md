@@ -193,7 +193,19 @@ continuam selecionáveis. Semântica:
    universo ao gerar (`gerador.ts`) e o estado guardado entre visitas
    (`estado-fechamento.ts`) mantém as dezenas de fora.
 5. A **sugestão pela Força** e os grupos de evidência (9.4) continuam restritos ao
-   universo sugerido, sem mudança.
+   universo sugerido.
+
+**Decisão do usuário 2026-11-27 (sugestão pela Força mantém as fixas, 9.4).** Ao
+sugerir N dezenas, o universo = as fixas marcadas + as melhores da `tabela_geral`
+(menor posição) que ainda não são fixas, até completar N, em ordem crescente de
+dezena. Fixas == N: o universo é só as fixas. Fixas > N: o universo **não é
+sobrescrito** e a tela mostra aviso em texto (não é erro) dizendo que as fixas
+superam o tamanho pedido e sugerindo aumentar N ou remover fixas. A mensagem diz
+quantas dezenas vieram da Força e quantas foram mantidas por serem fixas (sem
+fixas, a mensagem é a de antes). Depois da sugestão nunca sobra fixa fora do
+universo; o bloqueio de Calcular por fixa fora vale só quando o usuário mexe no
+universo à mão (item 3). Os grupos de evidência seguem restritos ao universo.
+Isto substitui, para a sugestão, o cenário antigo "sugestão deixa fixa fora".
 
 ## Ordem e dependências
 
