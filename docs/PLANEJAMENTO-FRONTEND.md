@@ -95,7 +95,7 @@ Mudança de escopo ou de definição entra aqui primeiro, nunca só no código.
 |---|---|---|
 | 6.1 | Histórico: lista virtualizada, busca por concurso/data, filtro por dezena | fluida com o maior histórico (cerca de 340 KB) em celular modesto |
 | 6.2 | Conferir jogo: seleção no volante com a quantidade válida da loteria (Lotofácil 15–20, Mega-Sena 6–20, Quina 5–15), acertos por concurso e melhor resultado histórico | função pura de conferência testada com valores à mão |
-| 6.3 | Jogos salvos no aparelho (IndexedDB): criar, nomear, apagar, exportar e importar como arquivo | sobrevive a recarregar a página e a atualizar dados |
+| 6.3 | Jogos salvos no aparelho (IndexedDB): criar, nomear, apagar (um, com desfazer; ou todos de uma loteria, com confirmação e sem desfazer), exportar e importar como arquivo. Teto de jogos **por loteria** (decisão do usuário 2026-12-01): Lotofácil 10.000, Mega-Sena, Quina e Lotomania 1.000 cada | sobrevive a recarregar a página e a atualizar dados; o teto de uma loteria não depende dos jogos das outras; Exportar nunca gera arquivo que Importar recusa |
 | 6.4 | Conferência automática: ao chegar concurso novo, o app mostra o resultado dos jogos salvos | testado com concurso simulado |
 
 ### Fase 7 — Estatísticas
@@ -166,9 +166,37 @@ Definições:
 | 9.2 | Execução fora da thread da tela (Web Worker) com progresso, cancelamento e teto de tempo/jogos | N = 21 não trava a tela em celular modesto; cancelar devolve a tela ao estado anterior; estouro do teto mostra aviso, não resultado parcial como se fosse completo |
 | 9.3 | Tela "Fechamento" (aba ou seção em Conferir): volante do universo, escolha de G, grupos (fixas, junto, limitado), resultado com nº de jogos e garantia verificada | 360 px sem rolagem horizontal; alvo de toque >= 44 px; cor nunca é a única informação; textos só em `textos.ts` e sem linguagem proibida |
 | 9.4 | Sugestão pela Força: pré-seleção das N melhores e grupos de evidência, editáveis | usa só `tabela_geral.json`; sem o arquivo a tela funciona só manual; texto de não-previsão |
-| 9.5 | Saída: salvar os jogos em Meus jogos (respeitando o teto de 1.000 itens, com aviso), exportar como texto e conferir contra o histórico | salvar em lote testado, limite avisado antes de gravar; conferência igual à da 6.2 |
+| 9.5 | Saída: salvar os jogos em Meus jogos (respeitando o teto da Lotofácil, 10.000 jogos desde 2026-12-01 — antes 1.000 somando todas as loterias —, com aviso), exportar como texto e conferir contra o histórico | salvar em lote testado, limite avisado antes de gravar; conferência igual à da 6.2 |
 | 9.7 | Regra de exclusão por faixa de grupo, com a preset **Moldura e miolo** (pedido do usuário, 2026-11-25). Generaliza o grupo limitado (hoje só máximo) para uma faixa **mínimo–máximo de dezenas do grupo por jogo**, aplicada **antes de gerar**, como restrição do gerador (menos jogos desde o início); a cobertura verificada é recalculada sobre o que sobra e a real é mostrada. Moldura = 01,02,03,04,05,06,10,11,15,16,20,21,22,23,24,25 (16 dezenas, borda do volante 5×5); miolo = 07,08,09,12,13,14,17,18,19 (9 dezenas). Padrão da preset: **9 a 10 dezenas da moldura** e, por consequência, **5 a 6 do miolo** (9+6 = 10+5 = 15); campos editáveis. "Sugestão do histórico": mostra, sem afirmar previsão, em quantos % dos concursos passados a moldura teve a faixa escolhida, calculado no app a partir do `historico.json`. Contraditório com o universo (faixa impossível) é erro com mensagem, como as demais restrições. Vale também ao salvar: os jogos salvos já respeitam a regra | núcleo testado por força bruta (todo jogo gerado respeita a faixa; cobertura verificada confere); faixa impossível e universo sem dezenas do grupo tratados; percentual histórico conferido contra cálculo independente; textos só em `textos.ts`, só "cobertura" e sem linguagem proibida; 360 px sem rolagem horizontal; alvo de toque >= 44 px |
 | 9.6 | Entenda e README: parágrafo sobre fechamento, o que a garantia significa e o que não significa; `app/README.md` e este plano atualizados | revisão de linguagem pelo usuário |
+
+**Decisão do usuário 2026-12-01 (tetos de jogos salvos por loteria, 6.3 e 9.5).** O usuário precisa guardar
+até cerca de 10.000 jogos da Lotofácil (vindos de fechamentos; um de 21 dezenas com cobertura 14 já gera
+1.423) para uma comparação estatística. O teto deixa de ser global (1.000 somando todas as loterias) e passa a
+ser **por loteria**: Lotofácil 10.000; Mega-Sena, Quina e Lotomania 1.000 cada (constante única
+`MAXIMO_JOGOS_POR_LOTERIA` em `src/jogos/limites.ts`). Consequências: (1) salvar um jogo, salvar um lote e
+importar contam só os jogos da MESMA loteria; (2) o arquivo de backup aceita a soma dos tetos (13.000 itens) e
+o tamanho máximo sobe para 16 MB (um backup cheio medido: 5,1 MB, com folga de mais que o dobro no pior caso),
+para Exportar nunca gerar arquivo que Importar recusa; (3) importar respeita o teto de cada loteria: o que não
+cabe fica de fora, a tela mostra quantos e de qual loteria, e nada existente é apagado; (4) a lista de Meus
+jogos passa a ser paginada (25 por página, com "Ir para a página"), a validação, a gravação e a conferência
+dos laços longos rodam em fatias de 40 ms para a tela não travar com milhares de jogos. Contrato v1 inalterado
+(o arquivo de backup é formato do app, não do contrato).
+
+**Nota 6.3, pedido do usuário 2026-12-01 (apagar todos os jogos de uma loteria).** Meus jogos ganha "Apagar
+todos os jogos desta loteria". Regras: (1) apaga só os jogos da loteria selecionada na tela, nunca as outras
+(`RepositorioJogos.apagarDaLoteria(loteria)`, devolve a contagem; registros inválidos do banco continuam sendo
+pulados, nunca apagados); (2) confirmação em folha (`FolhaModal`) com a contagem e a loteria, aviso de que não
+há outra cópia sem arquivo exportado, "Exportar antes" (a exportação existente: o arquivo traz TODAS as
+loterias, e o texto diz isso), botão destrutivo "Apagar N jogos" e Cancelar com o foco inicial; (3) **sem
+desfazer no lote** (decisão: guardar até 10.000 jogos na memória só para desfazer dobra o uso de memória e
+convive mal com falha de gravação; a proteção é a confirmação forte e o "Exportar antes", e o arquivo
+exportado é o caminho de volta; o desfazer de um jogo individual continua); (4) uma transação no IndexedDB, com
+os `delete` em fatias de 40 ms (`lib/cooperativo.ts`); (5) depois de apagar a lista é relida do banco (falha
+não deixa lista falsa), o estado vazio é o já existente, a Início recalcula as novidades ao ser aberta
+(`recalcularNovidades`) e as outras loterias não mudam; botão desabilitado sem jogos; (6) alvos de 44 px, texto
+falado ("Apagando…", contagem na mensagem), o botão tem contorno e texto na cor de erro mas o rótulo é que
+informa. Contrato v1 inalterado.
 
 **Decisão do usuário 2026-11-27 (navegação, Fase 9).** O Fechamento deixa de ser seção da Conferir e vira **aba própria** (`#/fechamento?loteria=lotofacil`), no lugar da Entenda na barra: Início, Força, Conferir, Estatísticas, Fechamento. A Conferir volta a ter só Conferir jogo, Histórico e Meus jogos; um link antigo `#/conferir?...&secao=fechamento` cai em Conferir jogo, sem erro (seção desconhecida = padrão). A Entenda continua com a rota `#/entenda` (links internos e a seção Instalar o app não mudam), mas sai da barra e é aberta por um botão de ajuda ("?", rótulo "Entenda como o app funciona") no cabeçalho, ao lado do seletor de tema: é um link de hash, então o botão voltar do navegador funciona. Na Entenda o botão fica marcado (`aria-current="page"`, fundo e anel) e **nenhuma aba da barra fica ativa** (escolha mais simples e honesta: a Entenda não pertence a nenhuma aba). Ícone novo `fechamento` (grade de quatro quadros). Tela, lógica de fechamento e contrato v1 inalterados.
 

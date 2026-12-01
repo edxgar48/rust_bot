@@ -1,13 +1,14 @@
 // Operações dos jogos salvos que juntam as regras puras e o repositório: salvar sem
 // duplicar, exportar e importar. As telas só chamam estas funções.
 import type { Slug } from '../dados/tipos';
+import { cederVez, criarCedente } from '../lib/cooperativo';
 import {
-  MAXIMO_ITENS_ARQUIVO,
   lerArquivoJogos,
   nomeDoArquivo,
-  planejarImportacao,
+  planejarImportacaoGradual,
   serializarJogos,
   type MotivoRecusa,
+  type PlanoImportacao,
 } from './arquivo';
 import {
   chaveDoJogo,
@@ -19,6 +20,7 @@ import {
   type JogoSalvo,
   type MotivoInvalido,
 } from './jogo';
+import { maximoDaLoteria } from './limites';
 import type { RepositorioJogos } from './repositorio';
 
 export type ResultadoSalvar =
@@ -29,6 +31,8 @@ export type ResultadoSalvar =
       readonly primeiro: boolean;
     }
   | { readonly tipo: 'duplicado'; readonly existente: JogoSalvo }
+  /** A loteria já guarda o máximo de jogos (`maximo`): nada foi gravado. */
+  | { readonly tipo: 'cheio'; readonly maximo: number }
   | { readonly tipo: 'invalido'; readonly motivo: MotivoInvalido };
 
 export async function salvarJogo(
@@ -39,19 +43,17 @@ export async function salvarJogo(
 ): Promise<ResultadoSalvar> {
   const criado = criarJogo(entrada, novoId(), agora);
   if (!criado.ok) return { tipo: 'invalido', motivo: criado.motivo };
-  const existentes = await repo.listar();
+  // Só os jogos da MESMA loteria importam: duplicata e teto são por loteria.
+  const daLoteria = await repo.listar(criado.valor.loteria);
   const chave = chaveDoJogo(criado.valor);
-  const repetido = existentes.find((j) => chaveDoJogo(j) === chave);
+  const repetido = daLoteria.find((j) => chaveDoJogo(j) === chave);
   if (repetido) return { tipo: 'duplicado', existente: repetido };
+  const maximo = maximoDaLoteria(criado.valor.loteria);
+  if (daLoteria.length >= maximo) return { tipo: 'cheio', maximo };
+  const primeiro = (await repo.listarIds()).length === 0;
   await repo.gravar([criado.valor]);
-  return { tipo: 'salvo', jogo: criado.valor, primeiro: existentes.length === 0 };
+  return { tipo: 'salvo', jogo: criado.valor, primeiro };
 }
-
-/**
- * Teto de jogos guardados no aparelho (todas as loterias somadas). É o mesmo número que o
- * arquivo de backup aceita: acima dele, Exportar geraria um arquivo que Importar recusa.
- */
-export const MAXIMO_JOGOS_SALVOS = MAXIMO_ITENS_ARQUIVO;
 
 /** Um jogo de um lote: dezenas e nome já decididos por quem chama. */
 export interface EntradaLote {
@@ -60,9 +62,13 @@ export interface EntradaLote {
 }
 
 export interface PlanoLote {
-  /** Jogos válidos já guardados hoje (todas as loterias). */
+  /** Jogos válidos já guardados hoje DESTA loteria (o teto é por loteria). */
   readonly guardados: number;
-  /** Quantos jogos ainda cabem no teto. */
+  /** Teto de jogos desta loteria. */
+  readonly maximo: number;
+  /** Jogos guardados no aparelho em todas as loterias (0 = primeiro jogo salvo). */
+  readonly guardadosEmTodas: number;
+  /** Quantos jogos ainda cabem no teto desta loteria. */
   readonly cabem: number;
   /** Itens do lote que são jogos novos: válidos e diferentes dos guardados e entre si. */
   readonly novos: readonly EntradaLote[];
@@ -81,14 +87,16 @@ export async function planejarLote(
   repo: RepositorioJogos,
   loteria: Slug,
   entradas: readonly EntradaLote[],
-  maximo: number = MAXIMO_JOGOS_SALVOS,
+  maximo: number = maximoDaLoteria(loteria),
 ): Promise<PlanoLote> {
-  const existentes = await repo.listar();
+  const existentes = await repo.listar(loteria);
   const chaves = new Set(existentes.map(chaveDoJogo));
   const novos: EntradaLote[] = [];
   let jaSalvos = 0;
   let invalidos = 0;
+  const ceder = criarCedente(); // milhares de jogos: cede a vez à tela de tempos em tempos
   for (const entrada of entradas) {
+    await ceder();
     const dezenas = validarDezenas(loteria, entrada.dezenas);
     if (!dezenas.ok || !validarNome(entrada.nome).ok) {
       invalidos++;
@@ -106,6 +114,8 @@ export async function planejarLote(
   const gravaveis = Math.min(novos.length, cabem);
   return {
     guardados: existentes.length,
+    maximo,
+    guardadosEmTodas: (await repo.listarIds()).length,
     cabem,
     novos,
     jaSalvos,
@@ -130,7 +140,7 @@ export type ResultadoLote =
   | { readonly tipo: 'excede'; readonly plano: PlanoLote };
 
 export interface OpcoesLote {
-  /** Grava só os que cabem. Sem isto, lote que não cabe inteiro não grava NADA. */
+  /** Grava só os que cabem no teto da loteria. Sem isto, lote que não cabe inteiro não grava NADA. */
   readonly aceitarParcial?: boolean;
   readonly conferidoAte?: number | null;
   readonly agora?: Date;
@@ -157,7 +167,9 @@ export async function salvarLote(
   if (plano.sobram > 0 && !aceitarParcial) return { tipo: 'excede', plano };
   const lote = plano.novos.slice(0, plano.gravaveis);
   const jogos: JogoSalvo[] = [];
+  const ceder = criarCedente();
   for (const [i, entrada] of lote.entries()) {
+    await ceder();
     // Um instante distinto por jogo (1 ms de diferença) para a ordem da lista ser estável.
     const instante = new Date(agora.getTime() + (lote.length - 1 - i));
     const criado = criarJogo({ loteria, ...entrada, conferidoAte }, novoId(), instante);
@@ -169,7 +181,7 @@ export async function salvarLote(
     gravados: jogos.length,
     jaSalvos: plano.jaSalvos,
     sobraram: plano.sobram,
-    primeiro: plano.guardados === 0 && jogos.length > 0,
+    primeiro: plano.guardadosEmTodas === 0 && jogos.length > 0,
     primeiroNome: jogos[0]?.nome ?? null,
     ultimoNome: jogos[jogos.length - 1]?.nome ?? null,
   };
@@ -189,6 +201,15 @@ export async function marcarComoVisto(
   return novo ?? null;
 }
 
+/**
+ * "Apagar todos os jogos desta loteria": só os dela, em uma transação (tudo ou nada). Sem desfazer
+ * (decisão de 2026-12-01): quem protege é a confirmação com a contagem e o "Exportar antes".
+ * Devolve quantos jogos foram apagados; falha de gravação lança e nada é apagado.
+ */
+export async function apagarJogosDaLoteria(repo: RepositorioJogos, loteria: Slug): Promise<number> {
+  return await repo.apagarDaLoteria(loteria);
+}
+
 export interface ArquivoExportado {
   readonly nome: string;
   readonly conteudo: string;
@@ -201,11 +222,11 @@ export async function exportarJogos(
   agora: Date = new Date(),
 ): Promise<ArquivoExportado> {
   const jogos = await repo.listar();
-  return {
-    nome: nomeDoArquivo(agora),
-    conteudo: serializarJogos(jogos, agora),
-    quantidade: jogos.length,
-  };
+  // Com milhares de jogos, ler, serializar e baixar não ficam numa tarefa só (a tela respira entre eles).
+  await cederVez();
+  const conteudo = serializarJogos(jogos, agora);
+  await cederVez();
+  return { nome: nomeDoArquivo(agora), conteudo, quantidade: jogos.length };
 }
 
 export type ResultadoImportacao =
@@ -215,6 +236,9 @@ export type ResultadoImportacao =
       readonly entraram: number;
       readonly ignorados: number;
       readonly invalidos: number;
+      /** Válidos e novos que não couberam no teto da loteria (não entram; nada é apagado). */
+      readonly foraDoTeto: number;
+      readonly foraDoTetoPorLoteria: PlanoImportacao['foraDoTetoPorLoteria'];
     };
 
 /**
@@ -229,9 +253,10 @@ export async function importarJogos(
 ): Promise<ResultadoImportacao> {
   const leitura = lerArquivoJogos(texto);
   if (!leitura.ok) return { tipo: 'recusado', motivo: leitura.motivo };
-  const plano = planejarImportacao(
+  const plano = await planejarImportacaoGradual(
     await repo.listar(),
     leitura.itens,
+    criarCedente(),
     novoId,
     await repo.listarIds(),
   );
@@ -241,6 +266,8 @@ export async function importarJogos(
     entraram: plano.novos.length,
     ignorados: plano.ignorados,
     invalidos: plano.invalidos,
+    foraDoTeto: plano.foraDoTeto,
+    foraDoTetoPorLoteria: plano.foraDoTetoPorLoteria,
   };
 }
 

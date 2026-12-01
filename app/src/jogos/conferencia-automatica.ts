@@ -147,11 +147,17 @@ export function novidadesDaLoteria(
 ): NovidadeLoteria | null {
   const lista: NovidadeJogo[] = [];
   let ultimoConcurso: number | null = null;
+  // Milhares de jogos costumam compartilhar a mesma marca: os concursos novos de cada marca são
+  // montados uma vez (só leitura; o resultado por jogo continua sendo calculado jogo a jogo).
+  const porMarca = new Map<number, ConcursosNovos>();
 
   for (const jogo of jogos) {
     if (jogo.loteria !== slug || jogo.conferidoAte === null) continue;
-    // Sem guardar por marca: a lista de cada jogo é descartada logo após conferir.
-    const novos = concursosPosteriores(jogo.conferidoAte, ultimo, historico);
+    let novos = porMarca.get(jogo.conferidoAte);
+    if (novos === undefined) {
+      novos = concursosPosteriores(jogo.conferidoAte, ultimo, historico);
+      porMarca.set(jogo.conferidoAte, novos);
+    }
     if (novos.ultimoConcurso === null || jogo.conferidoAte >= novos.ultimoConcurso) continue;
     ultimoConcurso = novos.ultimoConcurso;
     if (novos.completo) {

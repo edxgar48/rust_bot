@@ -9,15 +9,25 @@
 // Campos desconhecidos são ignorados (compatível para a frente dentro da versão 1);
 // versão maior que a conhecida é recusada. Importar valida item a item e nunca
 // altera nada quando o arquivo como um todo é recusado.
+import type { Slug } from '../dados/tipos';
 import { chaveDoJogo, gerarId, validarJogoSalvo, type JogoSalvo } from './jogo';
+import { MAXIMO_JOGOS_POR_LOTERIA, MAXIMO_JOGOS_TOTAL } from './limites';
 
 export const FORMATO_ARQUIVO = 'forca-loterias-jogos';
 export const VERSAO_ARQUIVO = 1;
-/** Acima disto o arquivo é recusado antes de ser lido (um backup real tem poucos KB). */
-export const TAMANHO_MAXIMO_ARQUIVO = 2 * 1024 * 1024;
+/**
+ * Acima disto o arquivo é recusado antes de ser lido. Medido (indentação de 2 espaços, uma
+ * dezena por linha): um backup com o teto cheio e 15 dezenas por jogo da Lotofácil tem cerca de
+ * 5,4 MB; no pior caso (20 dezenas, nome de 40 caracteres) uns 7 MB. 16 MB deixa mais que o
+ * dobro de folga e ainda barra um arquivo que claramente não é um backup.
+ */
+export const TAMANHO_MAXIMO_ARQUIVO = 16 * 1024 * 1024;
 
-/** Máximo de jogos num arquivo de backup; acima disto o arquivo é recusado (motivo `grande`). */
-export const MAXIMO_ITENS_ARQUIVO = 1000;
+/**
+ * Máximo de jogos num arquivo de backup: a soma dos tetos por loteria, para que Exportar nunca
+ * gere um arquivo que Importar recusa. Acima disto o arquivo é recusado (motivo `grande`).
+ */
+export const MAXIMO_ITENS_ARQUIVO = MAXIMO_JOGOS_TOTAL;
 
 export function serializarJogos(jogos: readonly JogoSalvo[], agora: Date): string {
   const corpo = {
@@ -79,6 +89,69 @@ export interface PlanoImportacao {
   readonly ignorados: number;
   /** Itens que não passaram na validação. */
   readonly invalidos: number;
+  /**
+   * Jogos válidos e novos que NÃO entram porque a loteria deles já chegou ao teto (os primeiros
+   * do arquivo entram até encher; o resto fica de fora). Nada do que existe é apagado.
+   */
+  readonly foraDoTeto: number;
+  /** `foraDoTeto` repartido por loteria (só as que estouraram). */
+  readonly foraDoTetoPorLoteria: Readonly<Partial<Record<Slug, number>>>;
+}
+
+/** Estado do plano de importação: recebe um item por vez e entrega o plano no fim. */
+function iniciarPlano(
+  existentes: readonly JogoSalvo[],
+  novoId: () => string,
+  idsOcupados: Iterable<string>,
+  maximos: Readonly<Record<Slug, number>>,
+): { adicionar: (item: unknown) => void; plano: () => PlanoImportacao } {
+  const chaves = new Set(existentes.map(chaveDoJogo));
+  const ids = new Set([...existentes.map((j) => j.id), ...idsOcupados]);
+  const ocupados: Record<Slug, number> = { lotofacil: 0, megasena: 0, quina: 0, lotomania: 0 };
+  for (const j of existentes) ocupados[j.loteria]++;
+  const chavesFora = new Set<string>();
+  const novos: JogoSalvo[] = [];
+  const foraPorLoteria: Partial<Record<Slug, number>> = {};
+  let ignorados = 0;
+  let invalidos = 0;
+  let foraDoTeto = 0;
+
+  function adicionar(item: unknown): void {
+    const v = validarJogoSalvo(item);
+    if (!v.ok) {
+      invalidos++;
+      return;
+    }
+    const chave = chaveDoJogo(v.valor);
+    if (chaves.has(chave) || chavesFora.has(chave)) {
+      ignorados++;
+      return;
+    }
+    const loteria = v.valor.loteria;
+    if (ocupados[loteria] >= maximos[loteria]) {
+      chavesFora.add(chave); // um repetido dele no arquivo não conta duas vezes
+      foraDoTeto++;
+      foraPorLoteria[loteria] = (foraPorLoteria[loteria] ?? 0) + 1;
+      return;
+    }
+    ocupados[loteria]++;
+    let id = v.valor.id;
+    while (ids.has(id)) id = novoId();
+    chaves.add(chave);
+    ids.add(id);
+    novos.push(id === v.valor.id ? v.valor : { ...v.valor, id });
+  }
+
+  return {
+    adicionar,
+    plano: () => ({
+      novos,
+      ignorados,
+      invalidos,
+      foraDoTeto,
+      foraDoTetoPorLoteria: foraPorLoteria,
+    }),
+  };
 }
 
 /**
@@ -86,36 +159,37 @@ export interface PlanoImportacao {
  * anterior do arquivo é ignorado. Se o id do arquivo já existe com outro conteúdo, o
  * jogo entra com id novo (nunca sobrescreve um jogo do aparelho). `idsOcupados` são
  * todos os ids que existem no armazenamento, inclusive de registros inválidos que a
- * lista não mostra: um `put` com esse id os sobrescreveria.
+ * lista não mostra: um `put` com esse id os sobrescreveria. Cada loteria respeita o seu
+ * teto (`maximos`): o que não cabe fica de fora e é contado em `foraDoTeto`.
  */
 export function planejarImportacao(
   existentes: readonly JogoSalvo[],
   itens: readonly unknown[],
   novoId: () => string = gerarId,
   idsOcupados: Iterable<string> = [],
+  maximos: Readonly<Record<Slug, number>> = MAXIMO_JOGOS_POR_LOTERIA,
 ): PlanoImportacao {
-  const chaves = new Set(existentes.map(chaveDoJogo));
-  const ids = new Set([...existentes.map((j) => j.id), ...idsOcupados]);
-  const novos: JogoSalvo[] = [];
-  let ignorados = 0;
-  let invalidos = 0;
+  const estado = iniciarPlano(existentes, novoId, idsOcupados, maximos);
+  for (const item of itens) estado.adicionar(item);
+  return estado.plano();
+}
 
+/**
+ * O mesmo plano de `planejarImportacao`, item a item, chamando `ceder` entre eles: com milhares
+ * de itens o laço devolve a vez à tela de tempos em tempos (o resultado é idêntico).
+ */
+export async function planejarImportacaoGradual(
+  existentes: readonly JogoSalvo[],
+  itens: readonly unknown[],
+  ceder: () => Promise<void>,
+  novoId: () => string = gerarId,
+  idsOcupados: Iterable<string> = [],
+  maximos: Readonly<Record<Slug, number>> = MAXIMO_JOGOS_POR_LOTERIA,
+): Promise<PlanoImportacao> {
+  const estado = iniciarPlano(existentes, novoId, idsOcupados, maximos);
   for (const item of itens) {
-    const v = validarJogoSalvo(item);
-    if (!v.ok) {
-      invalidos++;
-      continue;
-    }
-    const chave = chaveDoJogo(v.valor);
-    if (chaves.has(chave)) {
-      ignorados++;
-      continue;
-    }
-    let id = v.valor.id;
-    while (ids.has(id)) id = novoId();
-    chaves.add(chave);
-    ids.add(id);
-    novos.push(id === v.valor.id ? v.valor : { ...v.valor, id });
+    estado.adicionar(item);
+    await ceder();
   }
-  return { novos, ignorados, invalidos };
+  return estado.plano();
 }

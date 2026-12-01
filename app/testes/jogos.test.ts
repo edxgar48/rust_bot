@@ -434,7 +434,14 @@ describe('exportar e importar', () => {
 
     const destino = new RepositorioIndexedDB(new IDBFactory());
     const r = await importarJogos(destino, arquivo.conteudo, ids('d'));
-    expect(r).toEqual({ tipo: 'importado', entraram: 2, ignorados: 0, invalidos: 0 });
+    expect(r).toEqual({
+      tipo: 'importado',
+      entraram: 2,
+      ignorados: 0,
+      invalidos: 0,
+      foraDoTeto: 0,
+      foraDoTetoPorLoteria: {},
+    });
     expect(await destino.listar()).toEqual(await origem.listar());
   });
 
@@ -445,7 +452,14 @@ describe('exportar e importar', () => {
     const destino = new RepositorioEmMemoria();
     await importarJogos(destino, conteudo);
     const r = await importarJogos(destino, conteudo);
-    expect(r).toEqual({ tipo: 'importado', entraram: 0, ignorados: 1, invalidos: 0 });
+    expect(r).toEqual({
+      tipo: 'importado',
+      entraram: 0,
+      ignorados: 1,
+      invalidos: 0,
+      foraDoTeto: 0,
+      foraDoTetoPorLoteria: {},
+    });
     expect(await destino.listar()).toHaveLength(1);
   });
 
@@ -474,6 +488,8 @@ describe('exportar e importar', () => {
       entraram: 1,
       ignorados: 1,
       invalidos: 2,
+      foraDoTeto: 0,
+      foraDoTetoPorLoteria: {},
     });
     expect(await repo.listar()).toHaveLength(2);
   });
@@ -515,6 +531,8 @@ describe('exportar e importar', () => {
         entraram: 0,
         ignorados: 0,
         invalidos: 1,
+        foraDoTeto: 0,
+        foraDoTetoPorLoteria: {},
       });
       expect(await repo.listar()).toHaveLength(1);
     });

@@ -1,4 +1,4 @@
-// Tela Fechamento: saída (9.5). Salvar em Meus jogos (teto de 1.000 avisado antes de gravar),
+// Tela Fechamento: saída (9.5). Salvar em Meus jogos (teto de 10.000 da Lotofácil avisado antes de gravar),
 // exportar como texto e conferir contra o histórico. Fixtures reais, repositório em memória, sem rede.
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,7 @@ import {
   historicoCru,
   montar,
   mostrarResultado,
+  repoComLotofacil,
   repoComQuina,
   resultadoCom,
   secaoEl,
@@ -84,7 +85,7 @@ describe('Fechamento: salvar em Meus jogos (9.5a)', () => {
 
     botao(alvo, s.botao(12))!.click();
     await vi.waitFor(() => expect(confirmar(alvo)).toBeDefined());
-    expect(texto(salvarSecao(alvo))).toContain(s.resumo(12, 0, 12, 1000));
+    expect(texto(salvarSecao(alvo))).toContain(s.resumo(12, 0, 12, 10000));
     expect(await repo.listar()).toHaveLength(0); // nada gravado ainda
 
     confirmar(alvo)!.click();
@@ -141,103 +142,130 @@ describe('Fechamento: salvar em Meus jogos (9.5a)', () => {
     await mostrarResultado(alvo, resultadoCom(jogos));
     botao(alvo, s.botao(6))!.click();
     await vi.waitFor(() => expect(confirmar(alvo)).toBeDefined());
-    expect(texto(salvarSecao(alvo))).toContain(s.resumo(5, 1, 6, 1000));
+    expect(texto(salvarSecao(alvo))).toContain(s.resumo(5, 1, 6, 10000));
     confirmar(alvo)!.click();
     await vi.waitFor(() => expect(status(alvo)).toContain('5 jogos salvos'));
     expect(await repo.listar()).toHaveLength(6);
   });
 
-  it('no limite exato (999 + 1 = 1.000) cabe e grava', async () => {
-    const repo = await repoComQuina(999);
+  it('no limite exato (9.999 + 1 = 10.000) cabe e grava', async () => {
+    const repo = await repoComLotofacil(9999);
     const alvo = montar(servidor, { jogos: repo });
     await mostrarResultado(alvo, resultadoCom(combinacoes(21, 15, 1)));
     botao(alvo, s.botao(1))!.click();
     await vi.waitFor(() => expect(confirmar(alvo)).toBeDefined());
-    expect(texto(salvarSecao(alvo))).toContain(s.resumo(1, 0, 1000, 1000));
+    expect(texto(salvarSecao(alvo))).toContain(s.resumo(1, 0, 10000, 10000));
     confirmar(alvo)!.click();
     await vi.waitFor(() => expect(status(alvo)).toContain('1 jogo salvo'));
-    expect(await repo.listar()).toHaveLength(1000);
-  });
-
-  it('um lote de 1.000 jogos num repositório vazio cabe inteiro', async () => {
-    const repo = new RepositorioEmMemoria();
-    const alvo = montar(servidor, { jogos: repo });
-    await mostrarResultado(alvo, resultadoCom(combinacoes(21, 15, 1000)));
-    botao(alvo, s.botao(1000))!.click();
-    await vi.waitFor(() => expect(confirmar(alvo)).toBeDefined());
-    expect(texto(salvarSecao(alvo))).toContain(s.resumo(1000, 0, 1000, 1000));
-    confirmar(alvo)!.click();
-    await vi.waitFor(() => expect(status(alvo)).toContain('1.000 jogos salvos'));
-    expect(await repo.listar()).toHaveLength(1000);
+    expect(await repo.listar('lotofacil')).toHaveLength(10000);
   }, 30000);
 
-  it('não cabe (995 + 10): avisa ANTES, não grava nada e só oferece salvar os que cabem', async () => {
-    const repo = await repoComQuina(995);
+  it('um lote de 10.000 jogos num repositório vazio cabe inteiro', async () => {
+    const repo = new RepositorioEmMemoria();
+    const alvo = montar(servidor, { jogos: repo });
+    await mostrarResultado(alvo, resultadoCom(combinacoes(21, 15, 10000)));
+    botao(alvo, s.botao(10000))!.click();
+    await vi.waitFor(() => expect(confirmar(alvo)).toBeDefined(), { timeout: 20000 });
+    expect(texto(salvarSecao(alvo))).toContain(s.resumo(10000, 0, 10000, 10000));
+    confirmar(alvo)!.click();
+    await vi.waitFor(() => expect(status(alvo)).toContain('10.000 jogos salvos'), {
+      timeout: 20000,
+    });
+    expect(await repo.listar()).toHaveLength(10000);
+  }, 60000);
+
+  it('o teto é por loteria: 1.000 jogos da Quina não ocupam espaço da Lotofácil', async () => {
+    const repo = await repoComQuina(1000);
+    const alvo = montar(servidor, { jogos: repo });
+    await mostrarResultado(alvo, resultadoCom(combinacoes(21, 15, 10)));
+    botao(alvo, s.botao(10))!.click();
+    await vi.waitFor(() => expect(confirmar(alvo)).toBeDefined());
+    expect(texto(salvarSecao(alvo))).toContain(s.resumo(10, 0, 10, 10000));
+    expect(alertas(alvo)).toEqual([]);
+    confirmar(alvo)!.click();
+    await vi.waitFor(() => expect(status(alvo)).toContain('10 jogos salvos'));
+    expect(await repo.listar('quina')).toHaveLength(1000);
+    expect(await repo.listar('lotofacil')).toHaveLength(10);
+  });
+
+  it('o texto de ajuda cita o teto por loteria', async () => {
+    const alvo = montar(servidor, { jogos: new RepositorioEmMemoria() });
+    await mostrarResultado(alvo, resultadoCom(combinacoes(21, 15, 2)));
+    const ajuda = texto(salvarSecao(alvo));
+    expect(ajuda).toContain('até 10.000 jogos da Lotofácil e 1.000 de cada outra loteria');
+    expect(ajuda).not.toMatch(/garant/i);
+    expect(ajuda).not.toContain('somando todas as loterias');
+  });
+
+  it('não cabe (9.995 + 10): avisa ANTES, não grava nada e só oferece salvar os que cabem', async () => {
+    const repo = await repoComLotofacil(9995);
     const alvo = montar(servidor, { jogos: repo });
     await mostrarResultado(alvo, resultadoCom(combinacoes(21, 15, 10)));
     botao(alvo, s.botao(10))!.click();
     await vi.waitFor(() => expect(botao(alvo, s.soOsQueCabem(5))).toBeDefined());
-    expect(alertas(alvo).join(' ')).toContain(s.naoCabe(10, 995, 1000, 5));
+    expect(alertas(alvo).join(' ')).toContain(s.naoCabe(10, 9995, 10000, 5));
     expect(alertas(alvo).join(' ')).toContain(s.orientaApagar);
     // Não oferece o "confirmar tudo" e nada foi gravado.
     expect(confirmar(alvo)).toBeUndefined();
-    expect(await repo.listar()).toHaveLength(995);
+    expect(await repo.listar()).toHaveLength(9995);
 
     botao(alvo, s.soOsQueCabem(5))!.click();
     await vi.waitFor(() => expect(status(alvo)).toContain('5 jogos salvos'));
     expect(status(alvo)).toContain(s.salvoParcial(5));
-    expect(await nomes(repo)).toEqual(
+    expect((await nomes(repo)).filter((n) => n?.startsWith('Fechamento'))).toEqual(
       Array.from({ length: 5 }, (_, i) => nomeDoJogoSalvo(DATA, i + 1)),
     );
-    expect(await repo.listar()).toHaveLength(1000);
-  });
+    expect(await repo.listar()).toHaveLength(10000);
+  }, 30000);
 
-  it('1.001 jogos: aviso, nada gravado; dá para cancelar sem efeito', async () => {
+  it('10.001 jogos: aviso, nada gravado; dá para cancelar sem efeito', async () => {
     const repo = new RepositorioEmMemoria();
     const alvo = montar(servidor, { jogos: repo });
-    await mostrarResultado(alvo, resultadoCom(combinacoes(21, 15, 1001)));
-    botao(alvo, s.botao(1001))!.click();
-    await vi.waitFor(() => expect(botao(alvo, s.soOsQueCabem(1000))).toBeDefined());
-    expect(alertas(alvo).join(' ')).toContain(s.naoCabe(1001, 0, 1000, 1000));
+    await mostrarResultado(alvo, resultadoCom(combinacoes(21, 15, 10001)));
+    botao(alvo, s.botao(10001))!.click();
+    await vi.waitFor(() => expect(botao(alvo, s.soOsQueCabem(10000))).toBeDefined(), {
+      timeout: 20000,
+    });
+    expect(alertas(alvo).join(' ')).toContain(s.naoCabe(10001, 0, 10000, 10000));
     expect(await repo.listar()).toHaveLength(0);
     botao(alvo, s.cancelar)!.click();
     flushSync();
     expect(await repo.listar()).toHaveLength(0);
-  }, 30000);
+  }, 60000);
 
-  it('repositório cheio: avisa que nada cabe e não oferece salvar', async () => {
-    const repo = await repoComQuina(1000);
+  it('Lotofácil cheia (10.000): avisa que nada cabe e não oferece salvar', async () => {
+    const repo = await repoComLotofacil(10000);
     const alvo = montar(servidor, { jogos: repo });
     await mostrarResultado(alvo, resultadoCom(combinacoes(21, 15, 3)));
     botao(alvo, s.botao(3))!.click();
     await vi.waitFor(() => expect(botao(alvo, s.cancelar)).toBeDefined());
-    expect(alertas(alvo).join(' ')).toContain(s.naoCabe(3, 1000, 1000, 0));
+    expect(alertas(alvo).join(' ')).toContain(s.naoCabe(3, 10000, 10000, 0));
     expect(confirmar(alvo)).toBeUndefined();
     expect(
       Array.from(alvo.querySelectorAll('button')).some((b) => texto(b).startsWith('Salvar só')),
     ).toBe(false);
-    expect(await repo.listar()).toHaveLength(1000);
-  });
+    expect(await repo.listar()).toHaveLength(10000);
+  }, 30000);
 
   it('o espaço mudou entre o aviso e a confirmação: nada é gravado e a tela avisa', async () => {
-    const repo = await repoComQuina(990);
+    const repo = await repoComLotofacil(9990);
     const alvo = montar(servidor, { jogos: repo });
     await mostrarResultado(alvo, resultadoCom(combinacoes(21, 15, 10)));
     botao(alvo, s.botao(10))!.click();
     await vi.waitFor(() => expect(confirmar(alvo)).toBeDefined());
-    // Outra aba enche Meus jogos enquanto a pessoa lê o aviso.
-    const extra = criarJogo(
-      { loteria: 'quina', dezenas: [70, 71, 72, 73, 74], nome: null },
-      'x',
-      T1,
-    );
-    if (!extra.ok) throw new Error('inválido');
-    await repo.gravar([extra.valor]);
+    // Outra aba enche a Lotofácil enquanto a pessoa lê o aviso (dezena 25 em todos, como os já salvos).
+    const extras = combinacoes(24, 14, 9991)
+      .slice(9990)
+      .map((d, i) => {
+        const c = criarJogo({ loteria: 'lotofacil', dezenas: [...d, 25], nome: null }, `x${i}`, T1);
+        if (!c.ok) throw new Error('inválido');
+        return c.valor;
+      });
+    await repo.gravar(extras.slice(0, 1));
     confirmar(alvo)!.click();
     await vi.waitFor(() => expect(status(alvo)).toContain(s.mudouEspaco));
-    expect(await repo.listar('lotofacil')).toHaveLength(0);
-    expect(await repo.listar()).toHaveLength(991);
-  });
+    expect(await repo.listar('lotofacil')).toHaveLength(9991);
+  }, 30000);
 
   it('falha ao gravar: mensagem de erro, nada gravado e a tela continua usável', async () => {
     const base = new RepositorioEmMemoria();
@@ -246,6 +274,7 @@ describe('Fechamento: salvar em Meus jogos (9.5a)', () => {
       listarIds: () => base.listarIds(),
       renomear: (i, n) => base.renomear(i, n),
       apagar: (i) => base.apagar(i),
+      apagarDaLoteria: (l) => base.apagarDaLoteria(l),
       avancarMarcas: (m, p) => base.avancarMarcas(m, p),
       gravar: async () => {
         throw new Error('disco cheio');

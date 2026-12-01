@@ -20,6 +20,11 @@ export interface RepositorioJogos {
   renomear(id: string, nome: string | null): Promise<JogoSalvo | null>;
   apagar(id: string): Promise<void>;
   /**
+   * Apaga TODOS os jogos válidos desta loteria, tudo ou nada (uma só transação); as outras
+   * loterias e os registros inválidos nunca são tocados. Devolve quantos jogos foram apagados.
+   */
+  apagarDaLoteria(loteria: Slug): Promise<number>;
+  /**
    * Atualiza SÓ `conferidoAte`, lendo e gravando no mesmo passo (nome, dezenas e demais
    * campos de gravações concorrentes não são desfeitos). Veja `proximaMarca`. Devolve os
    * jogos existentes de `marcas` já com o valor final; ids que não existem ficam de fora.
@@ -64,6 +69,12 @@ export class RepositorioEmMemoria implements RepositorioJogos {
 
   async apagar(id: string): Promise<void> {
     this.jogos.delete(id);
+  }
+
+  async apagarDaLoteria(loteria: Slug): Promise<number> {
+    const ids = [...this.jogos.values()].filter((j) => j.loteria === loteria).map((j) => j.id);
+    for (const id of ids) this.jogos.delete(id);
+    return ids.length;
   }
 
   async avancarMarcas(

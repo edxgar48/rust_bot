@@ -171,11 +171,30 @@ export function resultadoCom(jogos: readonly (readonly number[])[]): ResultadoFe
   };
 }
 
-/** Quina distintas já salvas (contam para o teto de Meus jogos, de qualquer loteria). */
+/** Quina distintas já salvas (o teto de Meus jogos é por loteria: não contam para a Lotofácil). */
 export async function repoComQuina(quantidade: number): Promise<RepositorioEmMemoria> {
   const repo = new RepositorioEmMemoria();
   const jogos: JogoSalvo[] = combinacoes(80, 5, quantidade).map((dezenas, i) => {
     const c = criarJogo({ loteria: 'quina', dezenas, nome: `Quina ${i}` }, `q${i}`, T1);
+    if (!c.ok) throw new Error('jogo de teste inválido');
+    return c.valor;
+  });
+  await repo.gravar(jogos);
+  return repo;
+}
+
+/**
+ * Jogos da Lotofácil distintos já salvos. Todos levam a dezena 25, que nenhum fechamento do
+ * universo 1..21 usa: nunca coincidem com o lote que o teste vai salvar.
+ */
+export async function repoComLotofacil(quantidade: number): Promise<RepositorioEmMemoria> {
+  const repo = new RepositorioEmMemoria();
+  const jogos: JogoSalvo[] = combinacoes(24, 14, quantidade).map((dezenas, i) => {
+    const c = criarJogo(
+      { loteria: 'lotofacil', dezenas: [...dezenas, 25], nome: `Lotofácil ${i}` },
+      `l${i}`,
+      T1,
+    );
     if (!c.ok) throw new Error('jogo de teste inválido');
     return c.valor;
   });

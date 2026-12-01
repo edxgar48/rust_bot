@@ -107,7 +107,7 @@ describe('Entenda: estrutura e acessibilidade', () => {
     );
   });
 
-  it('explica o fechamento: o que é, cobertura, o que não é, regras, sugestão e limite de 1.000', async () => {
+  it('explica o fechamento: o que é, cobertura, o que não é, regras, sugestão e limite por loteria', async () => {
     const { c, situacao } = await clienteComTabelas();
     const alvo = montar(c, situacao);
     const f = textos.entenda.fechamento;
@@ -124,7 +124,7 @@ describe('Entenda: estrutura e acessibilidade', () => {
     expect(bloco).toContain('cobertura verificada');
     expect(bloco).toContain('não aumenta a chance de acertar o sorteio');
     expect(bloco).toContain('9 ou 10 dezenas da moldura e 5 ou 6 do miolo');
-    expect(bloco).toContain('1.000 jogos');
+    expect(bloco).toContain('até 10.000 jogos da Lotofácil e 1.000 de cada outra loteria');
     const baixo = bloco.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
     expect(baixo).not.toMatch(/garant|certeza|palpite|\bdica|sorte\b|melhores\s+dezenas/);
     expect(baixo).not.toMatch(/(?:menor|minimo)\s+(?:conjunto|numero)/);

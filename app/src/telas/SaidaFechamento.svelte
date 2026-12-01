@@ -10,8 +10,8 @@
     type ResultadoFechamento,
   } from '../fechamento';
   import type { RepositorioJogos } from '../jogos/repositorio';
+  import { maximoDaLoteria } from '../jogos/limites';
   import {
-    MAXIMO_JOGOS_SALVOS,
     pedirArmazenamentoPersistente,
     planejarLote,
     salvarLote,
@@ -43,6 +43,7 @@
 
   const s = textos.fechamento.saida;
   const LOTERIA = 'lotofacil';
+  const MAXIMO = maximoDaLoteria(LOTERIA);
 
   type Mensagem = { tipo: 'ok' | 'info' | 'erro'; texto: string };
 
@@ -207,23 +208,18 @@
   <!-- Salvar em Meus jogos -->
   <section class="bloco" aria-labelledby="titulo-salvar">
     <h4 id="titulo-salvar">{s.salvar.titulo}</h4>
-    <p class="mensagem">{s.salvar.ajuda(MAXIMO_JOGOS_SALVOS)}</p>
+    <p class="mensagem">{s.salvar.ajuda(MAXIMO)}</p>
 
     {#if etapa === 'confirmar' && plano !== null}
       <div class="confirmacao" role="group" aria-label={s.salvar.titulo}>
         {#if plano.sobram > 0}
           <Aviso tipo="erro">
-            {s.salvar.naoCabe(
-              plano.novos.length,
-              plano.guardados,
-              MAXIMO_JOGOS_SALVOS,
-              plano.cabem,
-            )}
+            {s.salvar.naoCabe(plano.novos.length, plano.guardados, plano.maximo, plano.cabem)}
             {s.salvar.orientaApagar}
           </Aviso>
         {:else}
           <p class="mensagem destaque">
-            {s.salvar.resumo(plano.novos.length, plano.jaSalvos, depois, MAXIMO_JOGOS_SALVOS)}
+            {s.salvar.resumo(plano.novos.length, plano.jaSalvos, depois, plano.maximo)}
           </p>
         {/if}
         <div class="acoes">

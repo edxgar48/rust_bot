@@ -5,6 +5,12 @@ import type {
   GrauEvidencia,
   Normalizacao,
 } from '../dados/tipos';
+import { MAXIMO_JOGOS_OUTRAS_LOTERIAS, MAXIMO_JOGOS_POR_LOTERIA } from '../jogos/limites';
+
+const milhares = (n: number): string => n.toLocaleString('pt-BR');
+
+/** "até 10.000 jogos da Lotofácil e 1.000 de cada outra loteria" (os tetos vêm de `jogos/limites`). */
+const TETOS_POR_LOTERIA = `até ${milhares(MAXIMO_JOGOS_POR_LOTERIA.lotofacil)} jogos da Lotofácil e ${milhares(MAXIMO_JOGOS_OUTRAS_LOTERIAS)} de cada outra loteria`;
 
 // "dezena 12, com 9 vezes" / "dezenas 05 e 12, com 9 vezes cada" / "7 dezenas empatadas, com 9 vezes cada".
 function resumoExtremo(dezenas: readonly string[], quantas: number, vezes: number): string {
@@ -601,6 +607,8 @@ export const textos = {
           : `Este jogo já está salvo, com o nome "${nome}".`,
       invalido: 'Este jogo não pode ser salvo: confira a quantidade de dezenas e o nome.',
       falhou: 'Não foi possível salvar o jogo.',
+      cheio: (maximo: number, loteria: string) =>
+        `Não foi possível salvar: Meus jogos já tem o máximo de ${milhares(maximo)} jogos da ${loteria}. Apague algum jogo salvo para abrir espaço.`,
       volatil:
         'Este navegador não está guardando jogos no aparelho: o jogo vale só até fechar o app. Use Exportar em Meus jogos para guardar uma cópia.',
       carregado: (nome: string | null) =>
@@ -639,8 +647,7 @@ export const textos = {
     titulo: 'Meus jogos',
     rotuloLoteria: 'Loteria',
     rotuloBackup: 'Backup dos jogos',
-    localAviso:
-      'Os jogos ficam só neste aparelho e neste navegador: não há conta nem nuvem. Limpar os dados do navegador apaga os jogos. O backup é o arquivo gerado por Exportar; guarde-o onde quiser e use Importar para recuperar os jogos.',
+    localAviso: `Os jogos ficam só neste aparelho e neste navegador: não há conta nem nuvem. Meus jogos guarda ${TETOS_POR_LOTERIA}. Limpar os dados do navegador apaga os jogos. O backup é o arquivo gerado por Exportar; guarde-o onde quiser e use Importar para recuperar os jogos.`,
     volatil:
       'Não foi possível abrir o armazenamento deste navegador (ele pode estar indisponível, bloqueado ou em modo privado). Os jogos de agora valem só até fechar o app e os jogos já salvos antes podem não aparecer aqui. Use Exportar para guardar uma cópia.',
     carregando: 'Carregando seus jogos…',
@@ -653,7 +660,21 @@ export const textos = {
     vazioOrienta: 'Marque as dezenas em Conferir jogo e toque em Salvar jogo.',
     irParaConferir: 'Ir para Conferir jogo',
     lista: (loteria: string, quantidade: number) =>
-      `Jogos salvos da ${loteria}: ${quantidade} ${quantidade === 1 ? 'jogo' : 'jogos'}`,
+      `Jogos salvos da ${loteria}: ${milhares(quantidade)} ${quantidade === 1 ? 'jogo' : 'jogos'}`,
+    // Lista longa (até 10.000 jogos da Lotofácil): uma página por vez.
+    paginacao: {
+      rotulo: 'Páginas da lista de jogos',
+      faixa: (de: number, ate: number, total: number) =>
+        `Jogos ${milhares(de)} a ${milhares(ate)} de ${milhares(total)}`,
+      posicao: (pagina: number, total: number) =>
+        `página ${milhares(pagina)} de ${milhares(total)}`,
+      primeira: 'Primeira',
+      anterior: 'Anterior',
+      proxima: 'Próxima',
+      ultima: 'Última',
+      irPara: 'Ir para a página',
+      ir: 'Ir',
+    },
     semNome: 'Jogo sem nome',
     resumo: (loteria: string, quantidade: number) =>
       `${loteria} · ${quantidade} ${quantidade === 1 ? 'dezena' : 'dezenas'}`,
@@ -677,6 +698,28 @@ export const textos = {
       `${descricao} será apagado deste aparelho. Se você não tem um arquivo exportado, não há outra cópia. Logo depois de apagar ainda dá para desfazer.`,
     confirmaApagar: 'Apagar jogo',
     apagado: 'Jogo apagado.',
+    // Apagar todos os jogos da loteria (pedido de 2026-12-01). Sem desfazer: a confirmação mostra a
+    // contagem e oferece "Exportar antes" (o arquivo exportado é o único jeito de recuperar).
+    apagarTodos: 'Apagar todos os jogos desta loteria',
+    apagarTodosAcao: (loteria: string, quantidade: number) =>
+      `Apagar todos os jogos desta loteria: ${loteria}, ${milhares(quantidade)} ${quantidade === 1 ? 'jogo' : 'jogos'}`,
+    apagarTodosTitulo: (loteria: string) => `Apagar todos os jogos da ${loteria}?`,
+    apagarTodosTexto: (loteria: string, quantidade: number) =>
+      quantidade === 1
+        ? `1 jogo da ${loteria} será apagado deste aparelho. Os jogos das outras loterias não mudam.`
+        : `${milhares(quantidade)} jogos da ${loteria} serão apagados deste aparelho. Os jogos das outras loterias não mudam.`,
+    apagarTodosSemDesfazer:
+      'Não dá para desfazer. Se você não tem um arquivo exportado, não há outra cópia.',
+    exportarAntes: 'Exportar antes',
+    exportarAntesNota:
+      'Exportar antes baixa um arquivo com os jogos de todas as loterias, não só desta.',
+    apagarTodosConfirma: (quantidade: number) =>
+      `Apagar ${milhares(quantidade)} ${quantidade === 1 ? 'jogo' : 'jogos'}`,
+    apagandoTodos: 'Apagando…',
+    todosApagados: (loteria: string, quantidade: number) =>
+      `${milhares(quantidade)} ${quantidade === 1 ? 'jogo apagado' : 'jogos apagados'} da ${loteria}.`,
+    apagarTodosFalhou:
+      'Não foi possível apagar os jogos desta loteria. A lista abaixo mostra o que continua salvo.',
     desfazer: 'Desfazer',
     desfeito: 'Jogo restaurado.',
     exportar: 'Exportar jogos',
@@ -686,14 +729,34 @@ export const textos = {
     exportarFalhou: 'Não foi possível baixar o arquivo.',
     importar: 'Importar jogos',
     importando: 'Importando…',
-    resultadoImportacao: (entraram: number, ignorados: number, invalidos: number) => {
+    resultadoImportacao: (
+      entraram: number,
+      ignorados: number,
+      invalidos: number,
+      foraDoTeto: number = 0,
+    ) => {
       const partes = [`${entraram} ${entraram === 1 ? 'jogo importado' : 'jogos importados'}`];
       partes.push(
         `${ignorados} ${ignorados === 1 ? 'ignorado, pois já estava salvo' : 'ignorados, pois já estavam salvos'}`,
       );
       partes.push(`${invalidos} ${invalidos === 1 ? 'inválido' : 'inválidos'}`);
+      if (foraDoTeto > 0) {
+        partes.push(
+          `${milhares(foraDoTeto)} ${foraDoTeto === 1 ? 'não coube' : 'não couberam'} no limite de jogos da loteria e ${foraDoTeto === 1 ? 'ficou' : 'ficaram'} de fora`,
+        );
+      }
       return `${partes.join('; ')}.`;
     },
+    /** Detalha, por loteria, o que não coube na importação (a loteria já tem o máximo). */
+    foraDoTetoDetalhe: (
+      itens: readonly { loteria: string; quantidade: number; maximo: number }[],
+    ) =>
+      `Limite por loteria: ${itens
+        .map(
+          (i) =>
+            `${i.loteria}, ${milhares(i.quantidade)} de fora (máximo de ${milhares(i.maximo)} jogos)`,
+        )
+        .join('; ')}. Os jogos que já estavam salvos foram mantidos.`,
     recusa: {
       grande: 'Arquivo grande demais para ser um backup de jogos. Nada foi importado.',
       malformado: 'O arquivo não é um JSON válido. Nada foi importado.',
@@ -851,8 +914,7 @@ export const textos = {
       },
       salvar: {
         titulo: 'Salvar, exportar e conferir',
-        texto:
-          'Dá para salvar os jogos em Meus jogos, até 1.000 jogos no total, exportar a lista em um arquivo .txt e conferir o conjunto com o histórico de concursos. A conferência mostra o que teria acontecido no passado.',
+        texto: `Dá para salvar os jogos em Meus jogos (${TETOS_POR_LOTERIA}), exportar a lista em um arquivo .txt e conferir o conjunto com o histórico de concursos. A conferência mostra o que teria acontecido no passado.`,
       },
     },
     dados: {
@@ -1089,7 +1151,7 @@ export const textos = {
       salvar: {
         titulo: 'Salvar em Meus jogos',
         ajuda: (maximo: number) =>
-          `Os jogos ficam só neste aparelho. Meus jogos guarda até ${maximo.toLocaleString('pt-BR')} jogos, somando todas as loterias. Cada jogo ganha o nome "Fechamento", a data e o número dele na lista.`,
+          `Os jogos ficam só neste aparelho. Meus jogos guarda até ${milhares(maximo)} jogos da Lotofácil e ${milhares(MAXIMO_JOGOS_OUTRAS_LOTERIAS)} de cada outra loteria. Cada jogo ganha o nome "Fechamento", a data e o número dele na lista.`,
         botao: (quantidade: number) =>
           `Salvar ${quantidade.toLocaleString('pt-BR')} ${quantidade === 1 ? 'jogo' : 'jogos'} em Meus jogos`,
         verificando: 'Conferindo o espaço em Meus jogos…',
@@ -1098,13 +1160,13 @@ export const textos = {
             jaSalvos > 0
               ? ` (${jaSalvos.toLocaleString('pt-BR')} já ${jaSalvos === 1 ? 'estava' : 'estavam'} em Meus jogos e ${jaSalvos === 1 ? 'será pulado' : 'serão pulados'})`
               : ''
-          }. Meus jogos passará a ter ${depois.toLocaleString('pt-BR')} de ${maximo.toLocaleString('pt-BR')}.`,
+          }. Meus jogos passará a ter ${depois.toLocaleString('pt-BR')} de ${maximo.toLocaleString('pt-BR')} jogos da Lotofácil.`,
         nenhumNovo: (total: number) =>
           total === 1
             ? 'Este jogo já está salvo em Meus jogos. Nada a gravar.'
             : `Todos os ${total.toLocaleString('pt-BR')} jogos já estão salvos em Meus jogos. Nada a gravar.`,
         naoCabe: (novos: number, guardados: number, maximo: number, cabem: number) =>
-          `Não cabem todos: Meus jogos aceita no máximo ${maximo.toLocaleString('pt-BR')} jogos e já tem ${guardados.toLocaleString('pt-BR')}. Há ${novos.toLocaleString('pt-BR')} jogos novos e só cabem ${cabem.toLocaleString('pt-BR')}. Nada foi gravado.`,
+          `Não cabem todos: Meus jogos aceita no máximo ${maximo.toLocaleString('pt-BR')} jogos da Lotofácil e já tem ${guardados.toLocaleString('pt-BR')}. Há ${novos.toLocaleString('pt-BR')} jogos novos e só cabem ${cabem.toLocaleString('pt-BR')}. Nada foi gravado.`,
         orientaApagar:
           'Apague jogos em Meus jogos para liberar espaço, ou salve só os primeiros que cabem.',
         confirmar: 'Confirmar e salvar',

@@ -131,6 +131,10 @@ válidas por `QUANTIDADE_JOGO`, criadoEm }`; `validarJogoSalvo` é a única port
   leitura do banco; registro ruim no banco é pulado, nunca apagado). Persistência em IndexedDB num banco PRÓPRIO
   (`forca-loterias-jogos`, loja `jogos`, índice por loteria), separado do cache do contrato
   (`forca-loterias`): atualizar ou limpar o cache de dados não toca nos jogos (teste em `testes/jogos.test.ts`).
+  "Apagar todos os jogos desta loteria" (pedido de 2026-12-01): `apagarDaLoteria(loteria)` apaga só os jogos
+  válidos da loteria da tela, numa transação (`delete` em fatias); a confirmação em `FolhaModal` mostra a
+  contagem, oferece "Exportar antes" (o arquivo traz TODAS as loterias) e NÃO há desfazer no lote (a proteção é
+  a confirmação e o arquivo exportado; o desfazer de um jogo individual continua).
   `RepositorioResiliente` segue o padrão do armazenamento de dados (cai para memória com `aviso`, e a tela avisa
   que o jogo vale só até fechar o app). `servico.ts`: `salvarJogo` (não duplica: mesma loteria + dezenas),
   `exportarJogos`, `importarJogos`, `pedirArmazenamentoPersistente` (`navigator.storage.persist()`, best-effort,
@@ -147,9 +151,27 @@ válidas por `QUANTIDADE_JOGO`, criadoEm }`; `validarJogoSalvo` é a única port
   Falhas: `RepositorioResiliente` só cai para memória se o IndexedDB não existe ou NÃO ABRE (`ErroAbertura`, com
   aviso). Se abre e uma operação falha depois, ela é repetida uma vez com a conexão refeita; persistindo, o erro
   chega à tela (leitura: aviso "não foi possível ler" + "Tentar ler de novo", sem lista vazia e com Exportar
-  bloqueado; gravação: mensagem de falha). Importação: máximo de 1.000 jogos por arquivo (acima, o arquivo é
-  recusado inteiro) e ids já guardados (`listarIds`, inclusive registros inválidos) nunca são sobrescritos;
+  bloqueado; gravação: mensagem de falha). Teto de jogos POR LOTERIA (decisão do usuário, 2026-12-01):
+  Lotofácil 10.000 e Mega-Sena, Quina e Lotomania 1.000 cada (`MAXIMO_JOGOS_POR_LOTERIA` em
+  `src/jogos/limites.ts`, constante única; um jogo de uma loteria não ocupa o teto de outra). Valem para salvar um
+  jogo (`cheio`), salvar um lote e importar. Importação: o arquivo aceita a soma dos tetos (13.000 itens,
+  `MAXIMO_ITENS_ARQUIVO`; acima, o arquivo é recusado inteiro) e até 16 MB (`TAMANHO_MAXIMO_ARQUIVO`; um backup
+  cheio mede cerca de 5,1 MB), e cada loteria respeita o seu teto: os primeiros itens do arquivo entram até
+  encher, o resto fica de fora, a tela diz quantos e de qual loteria (`foraDoTeto`) e nada existente é apagado.
+  Ids já guardados (`listarIds`, inclusive registros inválidos) nunca são sobrescritos;
   `criadoEm` é normalizado para UTC.
+  Volume (até 10.000 jogos da Lotofácil): a lista de Meus jogos é paginada (25 por página, navegação Primeira,
+  Anterior, Próxima, Última e "Ir para a página"; o "melhor resultado" só é calculado para a página aberta);
+  validar registros do banco, planejar e criar lotes, planejar a importação, conferir o conjunto e exportar
+  rodam em fatias de até 40 ms (`src/lib/cooperativo.ts`, `criarCedente`), e a gravação usa UMA transação com os
+  `put` em fatias. Medido no Chrome headless a 360 px com 10.000 jogos da Lotofácil e 3.000 das outras
+  (CPU 1x e 4x via CDP): nenhuma tarefa passou de 120 ms a 4x; salvar o lote de 10.000 leva 1,0 s (1x) e
+  2,2 s (4x) em fatias; importar 13.000 jogos 1,0 s e 2,1 s; abrir Meus jogos 0,2 s e 0,6 s; trocar de página
+  0,02 a 0,13 s. Conferir 10.000 jogos contra 3.842 concursos (Fechamento) leva cerca de 2,3 s (1x), com barra
+  de progresso. Apagar todos os jogos de uma loteria (10.000 da Lotofácil, Chrome 360 px, CPU 1x): 2,0 s de
+  relógio, maior tarefa 123 ms (o commit do IndexedDB corre fora do fio). Como medir de novo: `npm run build`, `npm run preview` numa porta livre, Chrome com
+  `--remote-debugging-port` e o protocolo CDP (`Emulation.setCPUThrottlingRate`, `Fetch` para servir
+  `publico/v1` no lugar da URL base, `PerformanceObserver` de `longtask`).
 
 - Conferência automática (6.4), `src/jogos/conferencia-automatica.ts` (puro), `novidades.ts` (liga ao repositório
   e ao cache, sem rede) e `servico.marcarComoVisto`. Cada jogo guarda `conferidoAte` (último concurso cujo
@@ -270,8 +292,8 @@ concursos, janela)` com janelas 10/50/100/`'total'` (últimos N; com menos concu
   o termo é sempre "cobertura" (a varredura de linguagem proíbe outras palavras). Execução: roda num Web Worker
   (a tela não trava), com cancelamento, teto de 30 s e teto de 5.000 jogos (`TETO_TEMPO_MS`, `TETO_JOGOS`);
   estourar um teto mostra aviso e nenhum resultado parcial; sem Worker roda na thread da tela (o teto de tempo
-  vale, o cancelamento é limitado). Salvar em Meus jogos: teto de 1.000 jogos somando todas as loterias
-  (`MAXIMO_JOGOS_SALVOS`); a tela diz quanto cabe antes de gravar e nada é gravado se o lote não cabe, a menos que
+  vale, o cancelamento é limitado). Salvar em Meus jogos: teto de 10.000 jogos da Lotofácil
+  (`MAXIMO_JOGOS_POR_LOTERIA`; as outras loterias têm 1.000 cada e não contam aqui); a tela diz quanto cabe antes de gravar e nada é gravado se o lote não cabe, a menos que
   a pessoa escolha salvar só os primeiros. Regra Moldura e miolo: a moldura é a borda do volante 5x5 (16 dezenas) e
   o miolo o centro 3x3 (9); só entram jogos com 9 a 10 da moldura e 5 a 6 do miolo; o percentual histórico mostrado
   descreve o passado (conferido com `conferirJogo` sobre o histórico em cache) e a regra pode reduzir a cobertura.

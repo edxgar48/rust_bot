@@ -5,6 +5,7 @@
 // o erro chega à tela: nunca se finge que a lista está vazia nem se troca o banco
 // real por uma memória vazia.
 import type { Slug } from '../dados/tipos';
+import { criarCedente, ORCAMENTO_FATIA_MS } from '../lib/cooperativo';
 import { ordenarJogos, validarJogoSalvo, validarNome, type JogoSalvo } from './jogo';
 import { RepositorioEmMemoria, proximaMarca, type RepositorioJogos } from './repositorio';
 
@@ -58,12 +59,17 @@ function abrir(fabrica: IDBFactory, nome: string): Promise<IDBDatabase> {
   });
 }
 
-/** Registros do banco são tratados como não confiáveis; os inválidos são pulados, nunca apagados. */
-function paraJogos(valores: readonly unknown[]): JogoSalvo[] {
+/**
+ * Registros do banco são tratados como não confiáveis; os inválidos são pulados, nunca apagados.
+ * Com milhares de jogos a validação é feita em fatias, cedendo a vez à tela entre elas.
+ */
+async function paraJogos(valores: readonly unknown[]): Promise<JogoSalvo[]> {
+  const ceder = criarCedente();
   const saida: JogoSalvo[] = [];
   for (const v of valores) {
     const r = validarJogoSalvo(v);
     if (r.ok) saida.push(r.valor);
+    await ceder();
   }
   return ordenarJogos(saida);
 }
@@ -93,7 +99,7 @@ export class RepositorioIndexedDB implements RepositorioJogos {
       loteria === undefined
         ? await esperar(loja.getAll())
         : await esperar(loja.index(INDICE_LOTERIA).getAll(loteria));
-    return paraJogos(valores as unknown[]);
+    return await paraJogos(valores as unknown[]);
   }
 
   async listarIds(): Promise<string[]> {
@@ -110,7 +116,23 @@ export class RepositorioIndexedDB implements RepositorioJogos {
     const transacao = banco.transaction(LOJA, 'readwrite');
     const concluida = concluir(transacao);
     const loja = transacao.objectStore(LOJA);
-    for (const j of jogos) loja.put({ ...j, dezenas: [...j.dezenas] });
+    // Uma só transação (tudo ou nada), mas os `put` saem em fatias: cada fatia é pedida de dentro
+    // do callback da anterior, o que mantém a transação ativa e deixa a tela respirar entre elas.
+    let proximo = 0;
+    const gravarFatia = (): void => {
+      try {
+        const inicio = performance.now();
+        let ultimo: IDBRequest | null = null;
+        do {
+          const j = jogos[proximo++] as JogoSalvo;
+          ultimo = loja.put({ ...j, dezenas: [...j.dezenas] });
+        } while (proximo < jogos.length && performance.now() - inicio < ORCAMENTO_FATIA_MS);
+        if (proximo < jogos.length) ultimo.onsuccess = gravarFatia;
+      } catch {
+        transacao.abort();
+      }
+    };
+    gravarFatia();
     await concluida;
   }
 
@@ -139,6 +161,50 @@ export class RepositorioIndexedDB implements RepositorioJogos {
     const concluida = concluir(transacao);
     transacao.objectStore(LOJA).delete(id);
     await concluida;
+  }
+
+  async apagarDaLoteria(loteria: Slug): Promise<number> {
+    const banco = await this.obterBanco();
+    const transacao = banco.transaction(LOJA, 'readwrite');
+    const concluida = concluir(transacao);
+    const loja = transacao.objectStore(LOJA);
+    let apagados = 0;
+    try {
+      // Só os registros válidos desta loteria: os inválidos são pulados, nunca apagados.
+      const valores = (await esperar(loja.index(INDICE_LOTERIA).getAll(loteria))) as unknown[];
+      const ids: string[] = [];
+      for (const v of valores) {
+        const r = validarJogoSalvo(v);
+        if (r.ok && r.valor.loteria === loteria) ids.push(r.valor.id);
+      }
+      // Uma só transação (tudo ou nada); os `delete` saem em fatias, cada uma pedida de dentro do
+      // callback da anterior (mantém a transação ativa e deixa a tela respirar entre elas).
+      let proximo = 0;
+      const apagarFatia = (): void => {
+        try {
+          const inicio = performance.now();
+          let ultimo: IDBRequest | null = null;
+          do {
+            ultimo = loja.delete(ids[proximo++] as string);
+          } while (proximo < ids.length && performance.now() - inicio < ORCAMENTO_FATIA_MS);
+          if (proximo < ids.length) ultimo.onsuccess = apagarFatia;
+        } catch {
+          transacao.abort();
+        }
+      };
+      if (ids.length > 0) apagarFatia();
+      apagados = ids.length;
+    } catch (e) {
+      try {
+        transacao.abort();
+      } catch {
+        // já abortada ou concluída: o que importa é que a promessa `concluida` seja tratada
+      }
+      await concluida.catch(() => undefined);
+      throw e;
+    }
+    await concluida;
+    return apagados;
   }
 
   async avancarMarcas(
@@ -282,6 +348,13 @@ export class RepositorioResiliente implements RepositorioJogos {
     return this.executar(
       (r) => r.apagar(id),
       () => this.memoria.apagar(id),
+    );
+  }
+
+  apagarDaLoteria(loteria: Slug): Promise<number> {
+    return this.executar(
+      (r) => r.apagarDaLoteria(loteria),
+      () => this.memoria.apagarDaLoteria(loteria),
     );
   }
 }

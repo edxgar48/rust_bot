@@ -9,6 +9,7 @@
   import type { ResultadoGarantia } from '../dados/sob-demanda';
   import { SLUGS, type ConcursoHistorico, type Slug, type UltimoV1 } from '../dados/tipos';
   import { TAMANHO_MAXIMO_ARQUIVO } from '../jogos/arquivo';
+  import { maximoDaLoteria } from '../jogos/limites';
   import {
     FAIXA_PREMIO,
     LIMITE_RESULTADOS_LISTADOS,
@@ -17,7 +18,12 @@
   } from '../jogos/conferencia-automatica';
   import { TAMANHO_MAXIMO_NOME, validarNome, type JogoSalvo } from '../jogos/jogo';
   import type { RepositorioJogos } from '../jogos/repositorio';
-  import { exportarJogos, importarJogos, marcarComoVisto } from '../jogos/servico';
+  import {
+    apagarJogosDaLoteria,
+    exportarJogos,
+    importarJogos,
+    marcarComoVisto,
+  } from '../jogos/servico';
   import { baixarTexto, lerTextoDoArquivo } from '../lib/download';
   import { gravarLoteriaGuardada, lerLoteriaGuardada } from '../lib/loteria-guardada';
   import {
@@ -82,6 +88,19 @@
   }));
 
   const daLoteria = $derived((todos ?? []).filter((j) => j.loteria === loteria));
+
+  // Paginação (decisão de 2026-12-01: até 10.000 jogos da Lotofácil): só uma página de jogos existe
+  // no DOM por vez. Os cartões têm altura variável (edição, novidade), então página em vez de
+  // lista virtual; a conferência "melhor resultado" também só calcula os jogos da página.
+  const JOGOS_POR_PAGINA = 25;
+  let pagina = $state(0);
+  let paginaDigitada = $state<number | null>(null);
+  const totalPaginas = $derived(Math.max(1, Math.ceil(daLoteria.length / JOGOS_POR_PAGINA)));
+  // A lista pode encolher (apagar, trocar de loteria): a página nunca passa da última.
+  const paginaAtual = $derived(Math.min(pagina, totalPaginas - 1));
+  const daPagina = $derived(
+    daLoteria.slice(paginaAtual * JOGOS_POR_PAGINA, (paginaAtual + 1) * JOGOS_POR_PAGINA),
+  );
   const nomeLoteria = $derived(textos.loterias[loteria]);
 
   // Conferência automática (6.4): resultado dos concursos depois da última marca de cada jogo.
@@ -103,7 +122,7 @@
 
   $effect(() => {
     const h = historico;
-    const lista = daLoteria;
+    const lista = daPagina;
     return untrack(() => {
       if (h !== historicoDoCache) {
         cacheMelhores = Object.create(null);
@@ -180,8 +199,11 @@
       return { h: historico === null ? null : (ultimos?.[0] ?? 0), u: ultimo?.concurso ?? null };
     };
     try {
-      const { h, u } = aplicar(await fonte.lerCache(opcoes));
+      const lido = await fonte.lerCache(opcoes);
+      // Resposta de uma troca de loteria que já ficou para trás: não pode sobrescrever o estado
+      // (o histórico de OUTRA loteria sob os jogos desta faria o app conferir tudo contra o errado).
       if (minha !== sequenciaHistorico) return;
+      const { h, u } = aplicar(lido);
       const defasado = h === null || (u !== null && h < u);
       if (fonte.garantir && defasado && (await jogos.listar(slug)).length > 0) {
         await fonte.garantir(opcoes);
@@ -199,6 +221,7 @@
   function trocarLoteria(slug: Slug): void {
     if (slug === loteria) return;
     loteria = slug;
+    pagina = 0;
     editandoId = null;
     mensagem = null;
     desfazer = null;
@@ -217,9 +240,27 @@
     const daUrl = loteriaDoHash(location.hash);
     if (daUrl !== null && daUrl !== loteria) {
       loteria = daUrl;
+      pagina = 0;
       editandoId = null;
       void carregarHistorico(daUrl);
     }
+  }
+
+  /** Troca de página: leva o foco ao título da lista (a lista nova começa logo abaixo dele). */
+  async function irParaPagina(nova: number): Promise<void> {
+    pagina = Math.min(Math.max(0, nova), totalPaginas - 1);
+    editandoId = null;
+    erroEdicao = null;
+    await tick();
+    tituloLista?.focus();
+    tituloLista?.scrollIntoView?.({ block: 'start' });
+  }
+
+  /** "Ir para a página": um número fora do intervalo vai para a primeira ou a última. */
+  function irParaPaginaDigitada(evento: SubmitEvent): void {
+    evento.preventDefault();
+    if (paginaDigitada === null || !Number.isFinite(Number(paginaDigitada))) return;
+    void irParaPagina(Math.trunc(Number(paginaDigitada)) - 1);
   }
 
   // ---------------------------------------------------------------- renomear
@@ -332,27 +373,90 @@
 
   // ---------------------------------------------------------------- exportar e importar
 
-  async function exportar(): Promise<void> {
-    if (ocupado) return;
+  /** Exporta os jogos de TODAS as loterias e devolve o resultado para quem o mostra. */
+  async function exportar(): Promise<Mensagem | null> {
+    if (ocupado) return null;
     ocupado = true;
     desfazer = null;
+    let resultado: Mensagem;
     try {
       const arquivo = await exportarJogos(jogos);
       if (arquivo.quantidade === 0) {
-        mensagem = { tipo: 'erro', texto: textos.jogos.nadaParaExportar };
+        resultado = { tipo: 'erro', texto: textos.jogos.nadaParaExportar };
       } else if (baixarTexto(arquivo.nome, arquivo.conteudo)) {
-        mensagem = {
+        resultado = {
           tipo: 'ok',
           texto: textos.jogos.exportado(arquivo.quantidade, arquivo.nome),
         };
       } else {
-        mensagem = { tipo: 'erro', texto: textos.jogos.exportarFalhou };
+        resultado = { tipo: 'erro', texto: textos.jogos.exportarFalhou };
       }
     } catch {
-      mensagem = { tipo: 'erro', texto: textos.jogos.exportarFalhou };
+      resultado = { tipo: 'erro', texto: textos.jogos.exportarFalhou };
     } finally {
       ocupado = false;
     }
+    return resultado;
+  }
+
+  async function exportarDaPagina(): Promise<void> {
+    mensagem = (await exportar()) ?? mensagem;
+  }
+
+  // ---------------------------------------------------------------- apagar todos da loteria
+
+  /** Quantos jogos a confirmação aberta vai apagar (fixado ao abrir; `null` = fechada). */
+  let apagarTodos = $state<{ loteria: Slug; quantidade: number } | null>(null);
+  let avisoApagarTodos = $state<Mensagem | null>(null);
+  let apagando = $state(false);
+  let botaoCancelarTodos: HTMLButtonElement | undefined = $state();
+  let botaoApagarTodos: HTMLButtonElement | undefined = $state();
+
+  async function pedirApagarTodos(): Promise<void> {
+    if (daLoteria.length === 0) return;
+    apagarTodos = { loteria, quantidade: daLoteria.length };
+    avisoApagarTodos = null;
+    await tick();
+    // Foco inicial no botão seguro, nunca no destrutivo.
+    botaoCancelarTodos?.focus();
+  }
+
+  async function fecharApagarTodos(): Promise<void> {
+    if (ocupado) return;
+    apagarTodos = null;
+    await tick();
+    botaoApagarTodos?.focus();
+  }
+
+  async function exportarAntes(): Promise<void> {
+    avisoApagarTodos = (await exportar()) ?? avisoApagarTodos;
+  }
+
+  async function confirmarApagarTodos(): Promise<void> {
+    const alvo = apagarTodos;
+    if (!alvo || ocupado) return;
+    ocupado = true;
+    apagando = true;
+    avisoApagarTodos = { tipo: 'ok', texto: textos.jogos.apagandoTodos };
+    desfazer = null;
+    editandoId = null;
+    try {
+      const apagados = await apagarJogosDaLoteria(jogos, alvo.loteria);
+      mensagem = {
+        tipo: 'ok',
+        texto: textos.jogos.todosApagados(textos.loterias[alvo.loteria], apagados),
+      };
+    } catch {
+      mensagem = { tipo: 'erro', texto: textos.jogos.apagarTodosFalhou };
+    }
+    apagarTodos = null;
+    pagina = 0;
+    // Sempre relê do banco: a lista nunca mostra um estado que a gravação não confirmou.
+    await recarregar();
+    ocupado = false;
+    apagando = false;
+    await tick();
+    tituloLista?.focus();
   }
 
   async function aoEscolherArquivo(): Promise<void> {
@@ -370,10 +474,21 @@
       if (r.tipo === 'recusado') {
         mensagem = { tipo: 'erro', texto: textos.jogos.recusa[r.motivo] };
       } else {
-        mensagem = {
-          tipo: 'ok',
-          texto: textos.jogos.resultadoImportacao(r.entraram, r.ignorados, r.invalidos),
-        };
+        const partes = [
+          textos.jogos.resultadoImportacao(r.entraram, r.ignorados, r.invalidos, r.foraDoTeto),
+        ];
+        if (r.foraDoTeto > 0) {
+          partes.push(
+            textos.jogos.foraDoTetoDetalhe(
+              SLUGS.filter((s) => (r.foraDoTetoPorLoteria[s] ?? 0) > 0).map((s) => ({
+                loteria: textos.loterias[s],
+                quantidade: r.foraDoTetoPorLoteria[s] ?? 0,
+                maximo: maximoDaLoteria(s),
+              })),
+            ),
+          );
+        }
+        mensagem = { tipo: r.foraDoTeto > 0 ? 'erro' : 'ok', texto: partes.join(' ') };
         await recarregar();
       }
     } catch {
@@ -396,6 +511,70 @@
 
 <svelte:window onhashchange={aoMudarHash} />
 
+{#snippet paginacao(lugar: 'topo' | 'base')}
+  {#if totalPaginas > 1}
+    {@const p = textos.jogos.paginacao}
+    <nav class="paginacao" aria-label={p.rotulo}>
+      <p class="discreto" aria-live={lugar === 'base' ? 'polite' : undefined}>
+        {p.faixa(
+          paginaAtual * JOGOS_POR_PAGINA + 1,
+          Math.min((paginaAtual + 1) * JOGOS_POR_PAGINA, daLoteria.length),
+          daLoteria.length,
+        )}
+        · {p.posicao(paginaAtual + 1, totalPaginas)}
+      </p>
+      <div class="acoes">
+        <button
+          type="button"
+          class="botao"
+          disabled={paginaAtual === 0}
+          onclick={() => void irParaPagina(0)}
+        >
+          {p.primeira}
+        </button>
+        <button
+          type="button"
+          class="botao"
+          disabled={paginaAtual === 0}
+          onclick={() => void irParaPagina(paginaAtual - 1)}
+        >
+          {p.anterior}
+        </button>
+        <button
+          type="button"
+          class="botao"
+          disabled={paginaAtual >= totalPaginas - 1}
+          onclick={() => void irParaPagina(paginaAtual + 1)}
+        >
+          {p.proxima}
+        </button>
+        <button
+          type="button"
+          class="botao"
+          disabled={paginaAtual >= totalPaginas - 1}
+          onclick={() => void irParaPagina(totalPaginas - 1)}
+        >
+          {p.ultima}
+        </button>
+      </div>
+      {#if lugar === 'base' && totalPaginas > 4}
+        <form class="ir-pagina" novalidate onsubmit={irParaPaginaDigitada}>
+          <label for="{idBase}-pagina">{p.irPara}</label>
+          <input
+            id="{idBase}-pagina"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max={totalPaginas}
+            bind:value={paginaDigitada}
+          />
+          <button type="submit" class="botao">{p.ir}</button>
+        </form>
+      {/if}
+    </nav>
+  {/if}
+{/snippet}
+
 <h2 id="titulo-aba">{textos.jogos.titulo}</h2>
 
 <div class="pilha">
@@ -417,7 +596,7 @@
       type="button"
       class="botao"
       disabled={ocupado || falhaAoListar || (todos?.length ?? 0) === 0}
-      onclick={() => void exportar()}
+      onclick={() => void exportarDaPagina()}
     >
       {textos.jogos.exportar}
     </button>
@@ -434,6 +613,19 @@
       aria-hidden="true"
       onchange={() => void aoEscolherArquivo()}
     />
+  </div>
+
+  <div class="acoes">
+    <button
+      bind:this={botaoApagarTodos}
+      type="button"
+      class="botao alerta"
+      disabled={ocupado || falhaAoListar || daLoteria.length === 0}
+      aria-label={textos.jogos.apagarTodosAcao(nomeLoteria, daLoteria.length)}
+      onclick={() => void pedirApagarTodos()}
+    >
+      {textos.jogos.apagarTodos}
+    </button>
   </div>
 
   <div class="viva">
@@ -483,8 +675,9 @@
         </div>
       </div>
     {:else}
+      {@render paginacao('topo')}
       <ul class="lista">
-        {#each daLoteria as jogo (jogo.id)}
+        {#each daPagina as jogo (jogo.id)}
           {@const melhor = melhores[jogo.id]}
           {@const quando = formatarDataHora(jogo.criadoEm)}
           {@const novo = novidadePorJogo.get(jogo.id)}
@@ -610,12 +803,54 @@
           </li>
         {/each}
       </ul>
+      {@render paginacao('base')}
     {/if}
   {/if}
 
   <Aviso>{textos.jogos.localAviso}</Aviso>
   <Aviso>{textos.avisos.naoPreveConferir} {textos.avisos.jogoResponsavel}</Aviso>
 </div>
+
+{#if apagarTodos}
+  {@const nomeAlvo = textos.loterias[apagarTodos.loteria]}
+  <FolhaModal
+    titulo={textos.jogos.apagarTodosTitulo(nomeAlvo)}
+    aoFechar={() => void fecharApagarTodos()}
+  >
+    <p class="confirma">
+      <strong>{textos.jogos.apagarTodosTexto(nomeAlvo, apagarTodos.quantidade)}</strong>
+    </p>
+    <p class="confirma">{textos.jogos.apagarTodosSemDesfazer}</p>
+    <p class="confirma discreto">{textos.jogos.exportarAntesNota}</p>
+    <p class="mensagem" role="status" data-tipo={avisoApagarTodos?.tipo ?? 'nenhum'}>
+      {avisoApagarTodos?.texto ?? ''}
+    </p>
+    <div class="acoes">
+      <button
+        bind:this={botaoCancelarTodos}
+        type="button"
+        class="botao"
+        disabled={ocupado}
+        onclick={() => void fecharApagarTodos()}
+      >
+        {textos.jogos.cancelar}
+      </button>
+      <button type="button" class="botao" disabled={ocupado} onclick={() => void exportarAntes()}>
+        {textos.jogos.exportarAntes}
+      </button>
+      <button
+        type="button"
+        class="botao perigo"
+        disabled={ocupado}
+        onclick={() => void confirmarApagarTodos()}
+      >
+        {apagando
+          ? textos.jogos.apagandoTodos
+          : textos.jogos.apagarTodosConfirma(apagarTodos.quantidade)}
+      </button>
+    </div>
+  </FolhaModal>
+{/if}
 
 {#if paraApagar}
   <FolhaModal titulo={textos.jogos.confirmaTitulo} aoFechar={() => void fecharConfirmacao()}>
@@ -655,6 +890,29 @@
   }
   .oculto {
     display: none;
+  }
+  .paginacao {
+    display: grid;
+    gap: var(--esp-2);
+  }
+  .ir-pagina {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--esp-2);
+  }
+  .ir-pagina label {
+    font: var(--fonte-rotulo-g);
+  }
+  .ir-pagina input {
+    width: 6rem;
+    min-height: var(--alvo-minimo);
+    padding: 0 var(--esp-3);
+    border: 1px solid var(--cor-contorno);
+    border-radius: var(--raio-p);
+    background: var(--cor-superficie);
+    color: var(--cor-texto);
+    font: var(--fonte-corpo-g);
   }
   .viva {
     display: flex;
@@ -812,6 +1070,11 @@
     border-color: var(--cor-erro);
     background: var(--cor-erro);
     color: var(--cor-sobre-erro);
+  }
+  /* Ação destrutiva fora da confirmação: contorno e texto na cor de erro; o rótulo também diz. */
+  .botao.alerta {
+    border-color: var(--cor-erro);
+    color: var(--cor-erro);
   }
   .botao:disabled {
     border-color: var(--cor-contorno-var);

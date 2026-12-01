@@ -117,6 +117,8 @@ describe('Meus jogos: aviso, vazio e lista', () => {
     expect(t).toContain('Limpar os dados do navegador apaga os jogos');
     expect(t).toContain('O backup é o arquivo gerado por Exportar');
     expect(t).toContain('não há conta nem nuvem');
+    expect(t).toContain('até 10.000 jogos da Lotofácil e 1.000 de cada outra loteria');
+    expect(t).not.toMatch(/garant/i);
     expect(t).toContain(textos.avisos.jogoResponsavel);
     expect(t).toContain(textos.avisos.naoPreveConferir);
   });
@@ -540,32 +542,190 @@ describe('Meus jogos: falhas do armazenamento', () => {
 });
 
 describe('Meus jogos: muitos jogos', () => {
-  it('calcula o melhor resultado de todos aos poucos, sem travar, e igual ao cálculo independente', async () => {
-    const todos = Array.from({ length: 65 }, (_, i) =>
+  /** Três dezenas que variam com `i` (até 4.096 combinações distintas) e as demais fixas. */
+  const dezenasDistintas = (i: number, fixas: number[]): number[] => [
+    (i % 16) + 1,
+    17 + ((i >> 4) % 16),
+    33 + ((i >> 8) % 16),
+    ...fixas,
+  ];
+  const jogosDeQuina = (quantidade: number): JogoSalvo[] =>
+    Array.from({ length: quantidade }, (_, i) =>
       jogo(
         `j${i}`,
         'quina',
-        [i + 1, i + 2, i + 3, i + 4, i + 5],
+        dezenasDistintas(i, [60, 70, 75]),
         null,
         `2026-10-14T12:${String(i % 60).padStart(2, '0')}:00.000Z`,
       ),
     );
+
+  it('mostra uma página por vez (25 jogos), diz onde está e navega entre as páginas', async () => {
+    const alvo = montar(await repoCom(...jogosDeQuina(120)));
+    await esperarLista(alvo, 25);
+    expect(texto(alvo.querySelector('.titulo-lista'))).toBe(textos.jogos.lista('Quina', 120));
+    const navs = alvo.querySelectorAll('nav.paginacao');
+    expect(navs).toHaveLength(2); // acima e abaixo da lista
+    expect(texto(navs[0])).toContain(textos.jogos.paginacao.faixa(1, 25, 120));
+    expect(texto(navs[0])).toContain(textos.jogos.paginacao.posicao(1, 5));
+    expect(botao(alvo, textos.jogos.paginacao.anterior).disabled).toBe(true);
+    expect(botao(alvo, textos.jogos.paginacao.primeira).disabled).toBe(true);
+    botao(alvo, textos.jogos.paginacao.proxima).click();
+    await vi.waitFor(() =>
+      expect(texto(alvo.querySelector('nav.paginacao'))).toContain(
+        textos.jogos.paginacao.faixa(26, 50, 120),
+      ),
+    );
+    expect(cartoes(alvo)).toHaveLength(25);
+    botao(alvo, textos.jogos.paginacao.ultima).click();
+    await esperarLista(alvo, 20);
+    expect(texto(alvo.querySelector('nav.paginacao'))).toContain(
+      textos.jogos.paginacao.faixa(101, 120, 120),
+    );
+    expect(botao(alvo, textos.jogos.paginacao.proxima).disabled).toBe(true);
+    expect(botao(alvo, textos.jogos.paginacao.ultima).disabled).toBe(true);
+    botao(alvo, textos.jogos.paginacao.anterior).click();
+    await esperarLista(alvo, 25);
+    botao(alvo, textos.jogos.paginacao.primeira).click();
+    await vi.waitFor(() =>
+      expect(texto(alvo.querySelector('nav.paginacao'))).toContain(
+        textos.jogos.paginacao.faixa(1, 25, 120),
+      ),
+    );
+  });
+
+  it('"Ir para a página" leva à página digitada; fora do intervalo vai à primeira ou à última', async () => {
+    const alvo = montar(await repoCom(...jogosDeQuina(120)));
+    await esperarLista(alvo, 25);
+    const campo = alvo.querySelector<HTMLInputElement>('.ir-pagina input')!;
+    expect(alvo.querySelector('.ir-pagina label')!.getAttribute('for')).toBe(campo.id);
+    const ir = (valor: string) => {
+      campo.value = valor;
+      campo.dispatchEvent(new Event('input', { bubbles: true }));
+      flushSync();
+      botao(alvo, textos.jogos.paginacao.ir).click();
+    };
+    ir('3');
+    await vi.waitFor(() =>
+      expect(texto(alvo.querySelector('nav.paginacao'))).toContain(
+        textos.jogos.paginacao.faixa(51, 75, 120),
+      ),
+    );
+    ir('99');
+    await esperarLista(alvo, 20);
+    ir('0');
+    await esperarLista(alvo, 25);
+    expect(texto(alvo.querySelector('nav.paginacao'))).toContain(
+      textos.jogos.paginacao.posicao(1, 5),
+    );
+  });
+
+  it('até 25 jogos: sem navegação por páginas', async () => {
+    const alvo = montar(await repoCom(...jogosDeQuina(25)));
+    await esperarLista(alvo, 25);
+    expect(alvo.querySelector('nav.paginacao')).toBeNull();
+  });
+
+  it('poucas páginas (até 4): navega, mas sem o campo "Ir para a página"', async () => {
+    const alvo = montar(await repoCom(...jogosDeQuina(100)));
+    await esperarLista(alvo, 25);
+    expect(alvo.querySelector('nav.paginacao')).not.toBeNull();
+    expect(alvo.querySelector('.ir-pagina')).toBeNull();
+  });
+
+  it('apagar o único jogo da última página volta para a página anterior (nunca página vazia)', async () => {
+    const alvo = montar(await repoCom(...jogosDeQuina(26)));
+    await esperarLista(alvo, 25);
+    botao(alvo, textos.jogos.paginacao.ultima).click();
+    await esperarLista(alvo, 1);
+    botao(cartoes(alvo)[0]!, 'Apagar').click();
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+    botao(document.querySelector('[role="dialog"]')!, textos.jogos.confirmaApagar).click();
+    await esperarLista(alvo, 25);
+    expect(alvo.querySelector('nav.paginacao')).toBeNull();
+  });
+
+  it('trocar de página leva o foco ao título da lista', async () => {
+    const alvo = montar(await repoCom(...jogosDeQuina(60)));
+    await esperarLista(alvo, 25);
+    botao(alvo, textos.jogos.paginacao.proxima).click();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(alvo.querySelector('.titulo-lista')),
+    );
+  });
+
+  it('calcula o melhor resultado dos jogos de cada página, aos poucos e igual ao cálculo independente', async () => {
     const dados = Array.from(
       lerFixtureTexto('quina/historico.json').matchAll(
         /\[(\d+), "\d{4}-\d{2}-\d{2}", \[([\d, ]+)\]\]/g,
       ),
       (m) => (m[2] as string).split(',').map(Number),
     );
-    const alvo = montar(await repoCom(...todos), await fonteComHistorico());
-    await esperarLista(alvo, 65);
-    await vi.waitFor(() => expect(alvo.querySelectorAll('.melhor')).toHaveLength(65));
-    for (const c of cartoes(alvo)) {
-      const dezenas = Array.from(c.querySelectorAll('.dezena'), (e) => Number(e.textContent));
-      const melhor = Math.max(...dados.map((d) => d.filter((x) => dezenas.includes(x)).length));
-      expect(texto(c.querySelector('.melhor'))).toContain(
-        `${melhor} ${melhor === 1 ? 'acerto' : 'acertos'}`,
-      );
-    }
+    const alvo = montar(await repoCom(...jogosDeQuina(60)), await fonteComHistorico());
+    await esperarLista(alvo, 25);
+    const conferirPagina = async (esperados: number) => {
+      await vi.waitFor(() => expect(alvo.querySelectorAll('.melhor')).toHaveLength(esperados));
+      for (const c of cartoes(alvo)) {
+        const dezenas = Array.from(c.querySelectorAll('.dezena'), (e) => Number(e.textContent));
+        const melhor = Math.max(...dados.map((d) => d.filter((x) => dezenas.includes(x)).length));
+        expect(texto(c.querySelector('.melhor'))).toContain(
+          `${melhor} ${melhor === 1 ? 'acerto' : 'acertos'}`,
+        );
+      }
+    };
+    await conferirPagina(25);
+    botao(alvo, textos.jogos.paginacao.ultima).click();
+    await esperarLista(alvo, 10);
+    await conferirPagina(10);
+  });
+
+  it('trocar de loteria volta para a primeira página', async () => {
+    const quina = jogosDeQuina(60);
+    const mega = Array.from({ length: 60 }, (_, i) =>
+      jogo(`m${i}`, 'megasena', dezenasDistintas(i, [50, 55, 59]), null),
+    );
+    const alvo = montar(await repoCom(...quina, ...mega));
+    await esperarLista(alvo, 25);
+    botao(alvo, textos.jogos.paginacao.ultima).click();
+    await esperarLista(alvo, 10);
+    radio(alvo, textos.loterias.megasena).click();
+    await esperarLista(alvo, 25);
+    expect(texto(alvo.querySelector('nav.paginacao'))).toContain(
+      textos.jogos.paginacao.posicao(1, 3),
+    );
+  });
+});
+
+describe('Meus jogos: troca de loteria durante a leitura do histórico', () => {
+  it('a resposta atrasada da loteria anterior não vira o histórico da loteria atual', async () => {
+    // Quina pendente; troca para a Lotofácil; só então a Quina responde (com o histórico da Quina).
+    const real = await fonteComHistorico();
+    const cacheQuina = await real.lerCache({
+      arquivos: ['historico', 'ultimo'],
+      loterias: ['quina'],
+    });
+    let responderQuina: (c: ResultadoCache | null) => void = () => undefined;
+    const quinaPendente = new Promise<ResultadoCache | null>((ok) => (responderQuina = ok));
+    const fonte: Fonte = {
+      lerCache: (o) => (o.loterias?.includes('quina') ? quinaPendente : Promise.resolve(null)),
+    };
+    const lotofacil = jogo(
+      'lf',
+      'lotofacil',
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+      'Lotofácil',
+    );
+    const alvo = montar(await repoCom(jogo('q', 'quina', QUINA_A), lotofacil), fonte);
+    await esperarLista(alvo, 1);
+    radio(alvo, textos.loterias.lotofacil).click();
+    await vi.waitFor(() =>
+      expect(texto(alvo.querySelector('.titulo-lista'))).toContain('Lotofácil'),
+    );
+    responderQuina(cacheQuina);
+    await pausa(150);
+    // Sem histórico da Lotofácil, o jogo dela não pode ter "melhor resultado" (viria do da Quina).
+    expect(alvo.querySelectorAll('.melhor')).toHaveLength(0);
+    expect(alvo.querySelector('.novidade')).toBeNull();
   });
 });
 

@@ -53,6 +53,11 @@
         if (jogos.aviso) mensagem = { tipo: 'erro', texto: textos.conferir.salvar.volatil };
       } else if (r.tipo === 'duplicado') {
         mensagem = { tipo: 'info', texto: textos.conferir.salvar.duplicado(r.existente.nome) };
+      } else if (r.tipo === 'cheio') {
+        mensagem = {
+          tipo: 'erro',
+          texto: textos.conferir.salvar.cheio(r.maximo, textos.loterias[loteria]),
+        };
       } else {
         mensagem = { tipo: 'erro', texto: textos.conferir.salvar.invalido };
       }

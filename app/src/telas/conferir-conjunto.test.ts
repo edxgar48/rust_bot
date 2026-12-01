@@ -127,6 +127,20 @@ describe('conferirConjunto', () => {
     expect(passos).toEqual([1, 2, 3, 4]);
   });
 
+  it('o orçamento de tempo encerra a fatia (relógio simulado: 1 ms por jogo, fatias de 2 jogos)', async () => {
+    let t = 0;
+    const passos: number[] = [];
+    const r = await conferirConjunto('lotofacil', JOGOS, concursos, {
+      orcamentoMs: 2,
+      agora: () => (t += 1),
+      aoProgredir: (feitos) => passos.push(feitos),
+    });
+    // Cada leitura do relógio avança 1 ms: a fatia fecha quando passam 2 ms (sempre >= 1 jogo).
+    expect(passos.length).toBeGreaterThan(1);
+    expect(passos[passos.length - 1]).toBe(JOGOS.length);
+    expect(r).toEqual(await conferirConjunto('lotofacil', JOGOS, concursos));
+  });
+
   it('cancelado devolve null (nunca um resumo parcial)', async () => {
     let chamadas = 0;
     const r = await conferirConjunto('lotofacil', JOGOS, concursos, {

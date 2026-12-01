@@ -2,6 +2,7 @@
 // pela MESMA `conferirJogo` da tela Conferir jogo (6.2); aqui só se junta o que ela devolve.
 // A conferência descreve o passado: não diz nada sobre o próximo sorteio.
 import type { ConcursoHistorico, Slug } from '../dados/tipos';
+import { ORCAMENTO_FATIA_MS, cederVez } from '../lib/cooperativo';
 import { conferirJogo } from './conferir';
 
 export interface MelhorDoJogo {
@@ -68,18 +69,21 @@ export function resumirConjunto(
 }
 
 export interface OpcoesConferenciaConjunto {
-  /** Quantos jogos conferir antes de ceder a vez à tela (padrão 40). */
+  /** No máximo quantos jogos conferir antes de ceder a vez à tela (padrão 500). */
   readonly fatia?: number;
+  /** Tempo máximo de uma fatia, em ms (padrão 40): o que vier primeiro, este ou `fatia`, encerra a fatia. */
+  readonly orcamentoMs?: number;
+  /** Relógio em ms (só para teste). */
+  readonly agora?: () => number;
   readonly aoProgredir?: (conferidos: number, total: number) => void;
   /** Consultada a cada fatia; `true` interrompe e a função devolve `null`. */
   readonly cancelado?: () => boolean;
 }
 
-const cederVez = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
-
 /**
  * Confere todos os jogos, cedendo a vez à tela entre as fatias (milhares de jogos contra
- * milhares de concursos levariam alguns segundos de uma vez em celular modesto). Resultado
+ * milhares de concursos levariam alguns segundos de uma vez em celular modesto). Cada fatia dura
+ * no máximo `orcamentoMs`, então nenhuma pausa da tela passa de algumas dezenas de ms. Resultado
  * idêntico ao de conferir um a um; `null` se cancelado (nunca devolve resumo parcial).
  */
 export async function conferirConjunto(
@@ -88,13 +92,18 @@ export async function conferirConjunto(
   concursos: readonly ConcursoHistorico[],
   opcoes: OpcoesConferenciaConjunto = {},
 ): Promise<ResumoDoConjunto | null> {
-  const fatia = Math.max(1, opcoes.fatia ?? 40);
+  const fatia = Math.max(1, opcoes.fatia ?? 500);
+  const orcamento = opcoes.orcamentoMs ?? ORCAMENTO_FATIA_MS;
+  const agora = opcoes.agora ?? (() => performance.now());
   const porJogo: (MelhorDoJogo | null)[] = [];
-  for (let i = 0; i < jogos.length; i += fatia) {
+  while (porJogo.length < jogos.length) {
     if (opcoes.cancelado?.()) return null;
-    for (const jogo of jogos.slice(i, i + fatia)) {
-      porJogo.push(melhorDoJogo(slug, jogo, concursos));
-    }
+    // Uma fatia: até `fatia` jogos ou até o orçamento de tempo acabar (sempre pelo menos um jogo).
+    const inicio = agora();
+    const limite = Math.min(jogos.length, porJogo.length + fatia);
+    do {
+      porJogo.push(melhorDoJogo(slug, jogos[porJogo.length] as readonly number[], concursos));
+    } while (porJogo.length < limite && agora() - inicio < orcamento);
     opcoes.aoProgredir?.(porJogo.length, jogos.length);
     await cederVez();
   }

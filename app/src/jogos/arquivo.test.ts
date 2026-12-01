@@ -10,7 +10,9 @@ import {
   planejarImportacao,
   serializarJogos,
 } from './arquivo';
+import type { Slug } from '../dados/tipos';
 import type { JogoSalvo } from './jogo';
+import { MAXIMO_JOGOS_POR_LOTERIA, MAXIMO_JOGOS_TOTAL } from './limites';
 
 const AGORA = new Date('2026-10-15T12:00:00Z');
 
@@ -94,7 +96,8 @@ describe('teto de itens', () => {
     });
 
   it('aceita até o teto e recusa o arquivo inteiro acima dele', () => {
-    expect(MAXIMO_ITENS_ARQUIVO).toBe(1000);
+    expect(MAXIMO_ITENS_ARQUIVO).toBe(13000); // a soma dos tetos por loteria
+    expect(MAXIMO_ITENS_ARQUIVO).toBe(MAXIMO_JOGOS_TOTAL);
     const ok = lerArquivoJogos(arquivoCom(MAXIMO_ITENS_ARQUIVO));
     expect(ok.ok && ok.itens.length).toBe(MAXIMO_ITENS_ARQUIVO);
     expect(lerArquivoJogos(arquivoCom(MAXIMO_ITENS_ARQUIVO + 1))).toEqual({
@@ -166,6 +169,8 @@ describe('planejarImportacao', () => {
       novos: [],
       ignorados: 0,
       invalidos: 0,
+      foraDoTeto: 0,
+      foraDoTetoPorLoteria: {},
     });
   });
 });
@@ -213,5 +218,174 @@ describe('conferidoAte no arquivo de backup (6.4)', () => {
     const plano = planejarImportacao([], [item]);
     expect(plano.invalidos).toBe(0);
     expect(plano.novos[0]?.conferidoAte).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------- tetos por loteria (2026-12-01)
+
+/** As primeiras `quantidade` combinações de `k` números de `pool`, em ordem lexicográfica. */
+function combinacoesDe(pool: readonly number[], k: number, quantidade: number): number[][] {
+  const n = pool.length;
+  const saida: number[][] = [];
+  const idx = Array.from({ length: k }, (_, i) => i);
+  while (saida.length < quantidade) {
+    saida.push(idx.map((i) => pool[i] as number));
+    let i = k - 1;
+    while (i >= 0 && idx[i] === n - k + i) i--;
+    if (i < 0) break;
+    idx[i] = (idx[i] as number) + 1;
+    for (let j = i + 1; j < k; j++) idx[j] = (idx[j - 1] as number) + 1;
+  }
+  return saida;
+}
+
+const faixa = (de: number, ate: number): number[] =>
+  Array.from({ length: ate - de + 1 }, (_, i) => de + i);
+
+/** Parâmetros do pior caso de tamanho: mais dezenas por jogo e dezenas de 2 algarismos. */
+const PIOR_CASO: Record<Slug, { pool: number[]; dezenas: number }> = {
+  lotofacil: { pool: faixa(1, 25), dezenas: 20 },
+  megasena: { pool: faixa(10, 60), dezenas: 20 },
+  quina: { pool: faixa(10, 80), dezenas: 15 },
+  lotomania: { pool: faixa(10, 99), dezenas: 50 },
+};
+
+/** Um backup cheio: o teto de cada loteria, jogos distintos, ids UUID, nomes de 40 caracteres. */
+function jogosNoTeto(
+  dezenasDe: (slug: Slug) => { pool: number[]; dezenas: number },
+  nome: string | null,
+): JogoSalvo[] {
+  const saida: JogoSalvo[] = [];
+  for (const slug of Object.keys(MAXIMO_JOGOS_POR_LOTERIA) as Slug[]) {
+    const { pool, dezenas } = dezenasDe(slug);
+    const combos = combinacoesDe(pool, dezenas, MAXIMO_JOGOS_POR_LOTERIA[slug]);
+    combos.forEach((d, i) =>
+      saida.push({
+        id: `${slug.padEnd(9, 'x')}-${String(i).padStart(8, '0')}-0000-4000-8000-000000000000`,
+        loteria: slug,
+        nome,
+        dezenas: d,
+        criadoEm: '2026-12-01T12:34:56.789Z',
+        conferidoAte: 7141,
+      }),
+    );
+  }
+  return saida;
+}
+
+describe('backup do tamanho máximo (13.000 jogos)', () => {
+  const QUANTIDADE_REAL: Record<Slug, { pool: number[]; dezenas: number }> = {
+    lotofacil: { pool: faixa(1, 25), dezenas: 15 },
+    megasena: { pool: faixa(1, 60), dezenas: 6 },
+    quina: { pool: faixa(1, 80), dezenas: 5 },
+    lotomania: { pool: faixa(0, 99), dezenas: 50 },
+  };
+
+  it('o backup típico cheio (15 dezenas na Lotofácil) cabe com folga de mais que o dobro', () => {
+    const jogos = jogosNoTeto((s) => QUANTIDADE_REAL[s], 'Fechamento 2026-12-01 #1234');
+    expect(jogos).toHaveLength(13000);
+    const texto = serializarJogos(jogos, AGORA);
+    expect(texto.length).toBeLessThan(TAMANHO_MAXIMO_ARQUIVO / 2);
+  });
+
+  it('o pior caso (20 dezenas, nomes de 40 emojis) exporta e importa inteiro: nada é recusado', () => {
+    const nomeMaximo = '\u{1F600}'.repeat(40); // 40 caracteres, 160 bytes em UTF-8
+    const jogos = jogosNoTeto((s) => PIOR_CASO[s], nomeMaximo);
+    expect(jogos).toHaveLength(MAXIMO_ITENS_ARQUIVO);
+    const texto = serializarJogos(jogos, AGORA);
+    // O limite vale em caracteres (`lerArquivoJogos`) e em bytes (o seletor de arquivo da tela).
+    expect(texto.length).toBeLessThanOrEqual(TAMANHO_MAXIMO_ARQUIVO);
+    expect(new TextEncoder().encode(texto).length).toBeLessThanOrEqual(TAMANHO_MAXIMO_ARQUIVO);
+    const leitura = lerArquivoJogos(texto);
+    expect(leitura.ok).toBe(true);
+    if (!leitura.ok) return;
+    expect(leitura.itens).toHaveLength(13000);
+    const plano = planejarImportacao([], leitura.itens);
+    expect(plano).toMatchObject({ ignorados: 0, invalidos: 0, foraDoTeto: 0 });
+    expect(plano.novos).toHaveLength(13000);
+  }, 30000);
+
+  it('um item além da soma dos tetos recusa o arquivo (`grande`), nunca uma gravação parcial', () => {
+    const itens = Array.from({ length: MAXIMO_ITENS_ARQUIVO + 1 }, () => 0);
+    expect(
+      lerArquivoJogos(JSON.stringify({ formato: FORMATO_ARQUIVO, versao: 1, jogos: itens })),
+    ).toEqual({ ok: false, motivo: 'grande' });
+  });
+});
+
+describe('planejarImportacao: teto por loteria', () => {
+  const quina = (i: number): JogoSalvo =>
+    jogo({ id: `q${i}`, loteria: 'quina', dezenas: [1, 2, 3, 4, 6 + i] });
+  const maximos = { lotofacil: 5, megasena: 3, quina: 3, lotomania: 3 };
+
+  it('os primeiros do arquivo entram até encher; o resto fica de fora e é contado', () => {
+    const itens = [0, 1, 2, 3, 4].map((i) => quina(i));
+    const plano = planejarImportacao([], itens, ids(), [], maximos);
+    expect(plano.novos.map((j) => j.id)).toEqual(['q0', 'q1', 'q2']);
+    expect(plano.foraDoTeto).toBe(2);
+    expect(plano.foraDoTetoPorLoteria).toEqual({ quina: 2 });
+    expect(plano.ignorados).toBe(0);
+    expect(plano.invalidos).toBe(0);
+  });
+
+  it('conta o que o aparelho já tem DA MESMA loteria (e só dela)', () => {
+    const existentes = [quina(70), quina(71)];
+    const lota = jogo({
+      id: 'l',
+      loteria: 'lotofacil',
+      dezenas: Array.from({ length: 15 }, (_, i) => i + 1),
+    });
+    const itens = [quina(0), quina(1), lota];
+    const plano = planejarImportacao([...existentes, lota], itens, ids(), [], maximos);
+    // Quina: 2 existentes + 1 que cabe; o 2º novo fica de fora. A Lotofácil (repetida) é ignorada.
+    expect(plano.novos.map((j) => j.id)).toEqual(['q0']);
+    expect(plano.foraDoTeto).toBe(1);
+    expect(plano.ignorados).toBe(1);
+  });
+
+  it('loteria já cheia: nada entra dela, nada é apagado, e as outras loterias entram normalmente', () => {
+    const existentes = [quina(70), quina(71), quina(72)];
+    const mega = jogo({ id: 'm1', loteria: 'megasena', dezenas: [1, 2, 3, 4, 5, 6] });
+    const plano = planejarImportacao(existentes, [quina(0), mega], ids(), [], maximos);
+    expect(plano.novos.map((j) => j.id)).toEqual(['m1']);
+    expect(plano.foraDoTetoPorLoteria).toEqual({ quina: 1 });
+  });
+
+  it('repetido de um jogo que ficou de fora é ignorado, não contado duas vezes', () => {
+    const cheio = [quina(0), quina(1), quina(2)];
+    const extra = quina(3);
+    const plano = planejarImportacao(
+      [],
+      [...cheio, extra, { ...extra, id: 'copia' }],
+      ids(),
+      [],
+      maximos,
+    );
+    expect(plano.foraDoTeto).toBe(1);
+    expect(plano.ignorados).toBe(1);
+  });
+
+  it('inválidos e repetidos não consomem o teto', () => {
+    const plano = planejarImportacao(
+      [],
+      ['lixo', quina(0), quina(0), quina(1), quina(2), quina(3)],
+      ids(),
+      [],
+      maximos,
+    );
+    expect(plano.novos).toHaveLength(3);
+    expect(plano.invalidos).toBe(1);
+    expect(plano.ignorados).toBe(1);
+    expect(plano.foraDoTeto).toBe(1);
+  });
+
+  it('com os tetos reais: 1.001 Quina novas num arquivo, 1.000 entram e 1 fica de fora', () => {
+    const itens = combinacoesDe(faixa(1, 80), 5, 1001).map((dezenas, i) =>
+      jogo({ id: `r${i}`, loteria: 'quina', dezenas }),
+    );
+    const plano = planejarImportacao([], itens, ids());
+    expect(plano.novos).toHaveLength(1000);
+    expect(plano.foraDoTeto).toBe(1);
+    expect(plano.foraDoTetoPorLoteria).toEqual({ quina: 1 });
   });
 });

@@ -1,14 +1,15 @@
-// Salvar um lote de jogos em Meus jogos (9.5a): teto de 1.000 avisado ANTES de gravar, nada
-// gravado pela metade, jogos repetidos pulados, ordem e nomes identificáveis.
+// Salvar um lote de jogos em Meus jogos (9.5a): teto POR LOTERIA (Lotofácil 10.000, demais 1.000)
+// avisado ANTES de gravar, nada gravado pela metade, jogos repetidos pulados, ordem e nomes identificáveis.
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import type { Slug } from '../dados/tipos';
 import { criarJogo, type JogoSalvo } from './jogo';
 import { RepositorioEmMemoria, type RepositorioJogos } from './repositorio';
 import { RepositorioIndexedDB } from './repositorio-idb';
+import { MAXIMO_JOGOS_POR_LOTERIA, MAXIMO_JOGOS_TOTAL } from './limites';
 import {
-  MAXIMO_JOGOS_SALVOS,
   planejarLote,
+  salvarJogo,
   salvarLote,
   type EntradaLote,
   type ResultadoLote,
@@ -34,7 +35,7 @@ function combinacoes(n: number, k: number, quantidade: number): number[][] {
 let contadorId = 0;
 const novoId = (): string => `id${++contadorId}`;
 
-/** Quina distintas já guardadas (jogos de outra loteria também contam para o teto). */
+/** Quina distintas já guardadas (o teto é por loteria: não contam para a Lotofácil). */
 async function repoComQuina(quantidade: number): Promise<RepositorioEmMemoria> {
   const repo = new RepositorioEmMemoria();
   const jogos: JogoSalvo[] = combinacoes(80, 5, quantidade).map((dezenas, i) => {
@@ -53,17 +54,38 @@ const lote = (quantidade: number, de = 0): EntradaLote[] =>
 
 const LOTERIA: Slug = 'lotofacil';
 
-describe('planejarLote', () => {
-  it('o teto é o mesmo do arquivo de backup: 1.000', () => {
-    expect(MAXIMO_JOGOS_SALVOS).toBe(1000);
+/** Lotofácil distintas já guardadas, todas com a dezena 25 (o `lote` só usa 1..21). */
+async function repoComLotofacil(quantidade: number): Promise<RepositorioEmMemoria> {
+  const repo = new RepositorioEmMemoria();
+  const jogos: JogoSalvo[] = combinacoes(24, 14, quantidade).map((dezenas, i) => {
+    const c = criarJogo({ loteria: LOTERIA, dezenas: [...dezenas, 25] }, `l${i}`, AGORA);
+    if (!c.ok) throw new Error('jogo de teste inválido');
+    return c.valor;
   });
+  await repo.gravar(jogos);
+  return repo;
+}
 
+describe('tetos por loteria', () => {
+  it('Lotofácil 10.000; Mega-Sena, Quina e Lotomania 1.000; o arquivo aceita a soma (13.000)', () => {
+    expect(MAXIMO_JOGOS_POR_LOTERIA).toEqual({
+      lotofacil: 10000,
+      megasena: 1000,
+      quina: 1000,
+      lotomania: 1000,
+    });
+    expect(MAXIMO_JOGOS_TOTAL).toBe(13000);
+  });
+});
+
+describe('planejarLote', () => {
   it('repositório vazio: tudo cabe e nada é gravado só por planejar', async () => {
     const repo = new RepositorioEmMemoria();
     const plano = await planejarLote(repo, LOTERIA, lote(20));
     expect(plano).toMatchObject({
       guardados: 0,
-      cabem: 1000,
+      maximo: 10000,
+      cabem: 10000,
       jaSalvos: 0,
       invalidos: 0,
       gravaveis: 20,
@@ -99,13 +121,19 @@ describe('planejarLote', () => {
     expect(plano.novos).toHaveLength(1);
   });
 
-  it('o teto conta jogos de todas as loterias', async () => {
-    const repo = await repoComQuina(990);
+  it('o teto é por loteria: 1.000 jogos da Quina não tiram espaço da Lotofácil', async () => {
+    const repo = await repoComQuina(1000);
     const plano = await planejarLote(repo, LOTERIA, lote(30));
-    expect(plano.guardados).toBe(990);
-    expect(plano.cabem).toBe(10);
-    expect(plano.gravaveis).toBe(10);
-    expect(plano.sobram).toBe(20);
+    expect(plano).toMatchObject({ guardados: 0, maximo: 10000, cabem: 10000, sobram: 0 });
+    expect(plano.guardadosEmTodas).toBe(1000);
+  });
+
+  it('só os jogos da MESMA loteria contam: 9.990 da Lotofácil deixam cabendo 10', async () => {
+    const repo = await repoComLotofacil(9990);
+    await repo.gravar(await (await repoComQuina(1000)).listar());
+    const plano = await planejarLote(repo, LOTERIA, lote(30));
+    expect(plano).toMatchObject({ guardados: 9990, cabem: 10, gravaveis: 10, sobram: 20 });
+    expect(plano.guardadosEmTodas).toBe(10990);
   });
 });
 
@@ -148,39 +176,59 @@ describe('salvarLote', () => {
     expect(await repo.listar()).toHaveLength(10);
   });
 
-  it('cabe no limite exato: 990 guardados + 10 novos = 1.000', async () => {
-    const repo = await repoComQuina(990);
-    const r = await salvarLote(repo, LOTERIA, lote(10), { agora: AGORA, novoId });
-    expect(r).toMatchObject({ tipo: 'salvo', gravados: 10, sobraram: 0 });
-    expect(await repo.listar()).toHaveLength(1000);
+  it('`primeiro` só vale se NENHUM jogo existe, de qualquer loteria', async () => {
+    const repo = await repoComQuina(1);
+    const r = await salvarLote(repo, LOTERIA, lote(2), { agora: AGORA, novoId });
+    expect(r).toMatchObject({ tipo: 'salvo', gravados: 2, primeiro: false });
   });
 
-  it('1.000 jogos de uma vez num repositório vazio cabem (é o teto, não passa dele)', async () => {
-    const repo = new RepositorioEmMemoria();
-    const r = await salvarLote(repo, LOTERIA, lote(1000), { agora: AGORA, novoId });
-    expect(r).toMatchObject({ tipo: 'salvo', gravados: 1000 });
-    expect(await repo.listar()).toHaveLength(1000);
+  it('limite da Lotofácil: 9.999 guardados + 1 novo = 10.000 cabe', async () => {
+    const repo = await repoComLotofacil(9999);
+    const r = await salvarLote(repo, LOTERIA, lote(1), { agora: AGORA, novoId });
+    expect(r).toMatchObject({ tipo: 'salvo', gravados: 1, sobraram: 0 });
+    expect(await repo.listar(LOTERIA)).toHaveLength(10000);
   });
+
+  it('10.000 jogos de uma vez num repositório vazio cabem (é o teto, não passa dele)', async () => {
+    const repo = new RepositorioEmMemoria();
+    const r = await salvarLote(repo, LOTERIA, lote(10000), { agora: AGORA, novoId });
+    expect(r).toMatchObject({ tipo: 'salvo', gravados: 10000 });
+    expect(await repo.listar()).toHaveLength(10000);
+  }, 30000);
+
+  it('10.001º jogo da Lotofácil: `excede`, nada gravado', async () => {
+    const repo = await repoComLotofacil(10000);
+    const antes = await repo.listarIds();
+    const r = await salvarLote(repo, LOTERIA, lote(1), { agora: AGORA, novoId });
+    expect(r.tipo).toBe('excede');
+    expect((r as Extract<ResultadoLote, { tipo: 'excede' }>).plano).toMatchObject({
+      guardados: 10000,
+      cabem: 0,
+      gravaveis: 0,
+      sobram: 1,
+    });
+    expect(await repo.listarIds()).toEqual(antes);
+  }, 30000);
 
   it('não cabe: devolve `excede` com o plano e NÃO grava nada (nem parte)', async () => {
-    const repo = await repoComQuina(995);
+    const repo = await repoComLotofacil(9995);
     const antes = await repo.listarIds();
     const r = await salvarLote(repo, LOTERIA, lote(10), { agora: AGORA, novoId });
     expect(r.tipo).toBe('excede');
     const plano = (r as Extract<ResultadoLote, { tipo: 'excede' }>).plano;
-    expect(plano).toMatchObject({ guardados: 995, cabem: 5, gravaveis: 5, sobram: 5 });
+    expect(plano).toMatchObject({ guardados: 9995, cabem: 5, gravaveis: 5, sobram: 5 });
     expect(await repo.listarIds()).toEqual(antes);
-  });
+  }, 30000);
 
-  it('1.001 jogos num repositório vazio: excede, nada gravado', async () => {
+  it('10.001 jogos num repositório vazio: excede, nada gravado', async () => {
     const repo = new RepositorioEmMemoria();
-    const r = await salvarLote(repo, LOTERIA, lote(1001), { agora: AGORA, novoId });
+    const r = await salvarLote(repo, LOTERIA, lote(10001), { agora: AGORA, novoId });
     expect(r.tipo).toBe('excede');
     expect(await repo.listar()).toHaveLength(0);
-  });
+  }, 30000);
 
   it('com `aceitarParcial`, grava só os primeiros que cabem e diz quantos ficaram de fora', async () => {
-    const repo = await repoComQuina(995);
+    const repo = await repoComLotofacil(9995);
     const r = await salvarLote(repo, LOTERIA, lote(10), {
       agora: AGORA,
       novoId,
@@ -193,37 +241,69 @@ describe('salvarLote', () => {
       primeiroNome: 'Fechamento 2026-11-25 #1',
       ultimoNome: 'Fechamento 2026-11-25 #5',
     });
-    const fechamento = (await repo.listar(LOTERIA)).map((j) => j.nome);
+    const fechamento = (await repo.listar(LOTERIA))
+      .map((j) => j.nome)
+      .filter((n) => n?.startsWith('Fechamento'));
     expect(fechamento).toEqual(
       Array.from({ length: 5 }, (_, i) => `Fechamento 2026-11-25 #${i + 1}`),
     );
-    expect(await repo.listar()).toHaveLength(1000);
-  });
+    expect(await repo.listar()).toHaveLength(10000);
+  }, 30000);
 
-  it('repositório cheio: parcial não grava nada e ainda assim não mente', async () => {
-    const repo = await repoComQuina(1000);
+  it('Lotofácil cheia: parcial não grava nada e ainda assim não mente', async () => {
+    const repo = await repoComLotofacil(10000);
     const r = await salvarLote(repo, LOTERIA, lote(3), {
       agora: AGORA,
       novoId,
       aceitarParcial: true,
     });
     expect(r).toMatchObject({ tipo: 'salvo', gravados: 0, sobraram: 3, primeiro: false });
-    expect(await repo.listar()).toHaveLength(1000);
+    expect(await repo.listar()).toHaveLength(10000);
+  }, 30000);
+
+  it('Quina continua em 1.000: lote de Quina que não cabe excede, mesmo com a Lotofácil vazia', async () => {
+    const repo = await repoComQuina(995);
+    const novos = combinacoes(80, 5, 1005)
+      .slice(995)
+      .map((dezenas) => ({ dezenas, nome: null }));
+    const r = await salvarLote(repo, 'quina', novos, { agora: AGORA, novoId });
+    expect(r.tipo).toBe('excede');
+    expect((r as Extract<ResultadoLote, { tipo: 'excede' }>).plano).toMatchObject({
+      guardados: 995,
+      maximo: 1000,
+      cabem: 5,
+      sobram: 5,
+    });
+    expect(await repo.listar('quina')).toHaveLength(995);
   });
 
-  it('no IndexedDB: 1.000 jogos gravam e sobrevivem a reabrir o banco; o 1.001º não entra', async () => {
+  it('no IndexedDB: 10.000 jogos gravam numa transação e sobrevivem a reabrir o banco; o 10.001º não entra', async () => {
     const fabrica = new IDBFactory();
     const repo = new RepositorioIndexedDB(fabrica);
-    const r = await salvarLote(repo, LOTERIA, lote(1000), { agora: AGORA, novoId });
-    expect(r).toMatchObject({ tipo: 'salvo', gravados: 1000 });
+    const r = await salvarLote(repo, LOTERIA, lote(10000), { agora: AGORA, novoId });
+    expect(r).toMatchObject({ tipo: 'salvo', gravados: 10000 });
     await repo.fechar();
     const reaberto = new RepositorioIndexedDB(fabrica);
-    expect(await reaberto.listar()).toHaveLength(1000);
-    const mais = await salvarLote(reaberto, LOTERIA, lote(1, 1000), { agora: AGORA, novoId });
+    expect(await reaberto.listar()).toHaveLength(10000);
+    expect(await reaberto.listar(LOTERIA)).toHaveLength(10000);
+    const mais = await salvarLote(reaberto, LOTERIA, lote(1, 10000), { agora: AGORA, novoId });
     expect(mais.tipo).toBe('excede');
-    expect(await reaberto.listar()).toHaveLength(1000);
+    expect(await reaberto.listar()).toHaveLength(10000);
     await reaberto.fechar();
-  }, 30000);
+  }, 60000);
+
+  it('no IndexedDB: a Quina para em 1.000 e não é afetada pelos jogos da Lotofácil', async () => {
+    const repo = new RepositorioIndexedDB(new IDBFactory());
+    await salvarLote(repo, LOTERIA, lote(2000), { agora: AGORA, novoId });
+    const quina = combinacoes(80, 5, 1001).map((dezenas) => ({ dezenas, nome: null }));
+    const cheio = await salvarLote(repo, 'quina', quina, { agora: AGORA, novoId });
+    expect(cheio.tipo).toBe('excede');
+    const ok = await salvarLote(repo, 'quina', quina.slice(0, 1000), { agora: AGORA, novoId });
+    expect(ok).toMatchObject({ tipo: 'salvo', gravados: 1000 });
+    expect(await repo.listar('quina')).toHaveLength(1000);
+    expect(await repo.listar(LOTERIA)).toHaveLength(2000);
+    await repo.fechar();
+  }, 60000);
 
   it('falha da gravação não deixa nada: a gravação é uma só', async () => {
     const base = new RepositorioEmMemoria();
@@ -233,6 +313,7 @@ describe('salvarLote', () => {
       listarIds: () => base.listarIds(),
       renomear: (i, n) => base.renomear(i, n),
       apagar: (i) => base.apagar(i),
+      apagarDaLoteria: (l) => base.apagarDaLoteria(l),
       avancarMarcas: (m, s) => base.avancarMarcas(m, s),
       gravar: async () => {
         chamadas++;
@@ -244,5 +325,35 @@ describe('salvarLote', () => {
     );
     expect(chamadas).toBe(1); // um único `gravar` com o lote inteiro (o repositório real é tudo ou nada)
     expect(await base.listar()).toHaveLength(0);
+  });
+});
+
+describe('salvarJogo (um jogo): teto da loteria', () => {
+  const entrada = (dezenas: readonly number[]) => ({ loteria: LOTERIA, dezenas, nome: null });
+
+  it('Lotofácil: o 10.000º entra e o 10.001º volta `cheio`, sem gravar', async () => {
+    const repo = await repoComLotofacil(9999);
+    const ok = await salvarJogo(repo, entrada(lote(1)[0]!.dezenas), AGORA, novoId);
+    expect(ok).toMatchObject({ tipo: 'salvo', primeiro: false });
+    expect(await repo.listar(LOTERIA)).toHaveLength(10000);
+    const cheio = await salvarJogo(repo, entrada(lote(2)[1]!.dezenas), AGORA, novoId);
+    expect(cheio).toEqual({ tipo: 'cheio', maximo: 10000 });
+    expect(await repo.listar(LOTERIA)).toHaveLength(10000);
+  }, 30000);
+
+  it('duplicado continua valendo mesmo com a loteria cheia', async () => {
+    const repo = await repoComLotofacil(10000);
+    const existente = (await repo.listar(LOTERIA))[0]!;
+    const r = await salvarJogo(repo, entrada([...existente.dezenas]), AGORA, novoId);
+    expect(r.tipo).toBe('duplicado');
+  }, 30000);
+
+  it('Quina: 1.000 e para; 1.000 jogos da Lotofácil não mudam isso, nem o contrário', async () => {
+    const repo = await repoComQuina(1000);
+    await repo.gravar(await (await repoComLotofacil(1000)).listar());
+    const q = await salvarJogo(repo, { loteria: 'quina', dezenas: [76, 77, 78, 79, 80] }, AGORA);
+    expect(q).toEqual({ tipo: 'cheio', maximo: 1000 });
+    const l = await salvarJogo(repo, entrada(lote(1)[0]!.dezenas), AGORA, novoId);
+    expect(l.tipo).toBe('salvo');
   });
 });
