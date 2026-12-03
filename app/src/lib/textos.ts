@@ -641,6 +641,31 @@ export const textos = {
         `${concursos.toLocaleString('pt-BR')} ${concursos === 1 ? 'concurso' : 'concursos'}`,
       nota: 'Mostra o que este jogo teria feito nos concursos já sorteados. É uma consulta ao passado.',
     },
+    // Resumo de premiação dos jogos salvos contra o resultado atual (lista Meus jogos).
+    premios: {
+      titulo: (concurso: number) => `Jogos premiados no concurso ${concurso}`,
+      total: (premiados: number, jogos: number) => {
+        const n = (v: number): string => v.toLocaleString('pt-BR');
+        if (premiados === 0) {
+          return jogos === 1
+            ? 'O jogo salvo não foi premiado.'
+            : `Nenhum dos ${n(jogos)} jogos salvos foi premiado.`;
+        }
+        if (premiados === 1) {
+          return jogos === 1
+            ? 'O jogo salvo foi premiado.'
+            : `1 dos ${n(jogos)} jogos salvos foi premiado.`;
+        }
+        return `${n(premiados)} dos ${n(jogos)} jogos salvos foram premiados.`;
+      },
+      faixas: 'Jogos premiados por número de acertos',
+      jogos: (jogos: number) =>
+        `${jogos.toLocaleString('pt-BR')} ${jogos === 1 ? 'jogo' : 'jogos'}`,
+      nenhum: 'Nenhum jogo nesta faixa.',
+      mais: (restantes: number) => `e mais ${restantes.toLocaleString('pt-BR')}`,
+      nota: (minimo: number) =>
+        `Confere todos os jogos salvos desta loteria só com o último concurso e conta como premiado o jogo com ${minimo} ou mais acertos. Os valores dos prêmios não são calculados.`,
+    },
   },
   // Jogos salvos no aparelho (aba Conferir, 6.3).
   jogos: {

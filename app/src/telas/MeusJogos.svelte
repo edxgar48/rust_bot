@@ -36,6 +36,8 @@
   } from '../lib/rotas';
   import { textos } from '../lib/textos';
   import { conferirJogo } from './conferir';
+  import PremiosDosJogos from './PremiosDosJogos.svelte';
+  import { resumirPremiosDoConcurso } from './premios';
 
   interface Props {
     jogos: RepositorioJogos;
@@ -109,6 +111,15 @@
     new Map<string, NovidadeJogo>((novidade?.jogos ?? []).map((n) => [n.jogoId, n])),
   );
   const faixaMinima = $derived(FAIXA_PREMIO[loteria]);
+
+  // Resumo de premiação: TODOS os jogos salvos da loteria contra o resultado atual (o último
+  // concurso do histórico em cache). Sem histórico ou sem jogos, não há resumo.
+  const LIMITE_PREMIADOS_POR_FAIXA = 20;
+  const premios = $derived.by(() => {
+    const atual = historico?.at(-1);
+    if (!atual || daLoteria.length === 0) return null;
+    return resumirPremiosDoConcurso(loteria, daLoteria, atual, LIMITE_PREMIADOS_POR_FAIXA);
+  });
 
   // Melhor resultado de cada jogo no histórico em cache. Calculado aos poucos (um lote
   // por vez, cedendo o fio entre lotes) para a tela não travar com muitos jogos; cada
@@ -675,6 +686,9 @@
         </div>
       </div>
     {:else}
+      {#if premios}
+        <PremiosDosJogos resumo={premios} jogos={daLoteria} />
+      {/if}
       {@render paginacao('topo')}
       <ul class="lista">
         {#each daPagina as jogo (jogo.id)}
