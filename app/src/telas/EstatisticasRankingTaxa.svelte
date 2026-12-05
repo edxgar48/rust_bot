@@ -18,8 +18,10 @@
     rotaDoHash,
     secaoEstatisticasDoHash,
   } from '../lib/rotas';
+  import { baixarBytes } from '../lib/download';
   import { textos } from '../lib/textos';
   import type { EstadoTela, SituacaoTela } from './estado-tela';
+  import { gerarPdfRankingTaxa, nomeDoArquivoRankingTaxa } from './pdf-ranking-taxa';
   import { montarVisaoRankingTaxa } from './ranking-taxa';
 
   interface Props {
@@ -55,6 +57,32 @@
 
   const visao = $derived(montarVisaoRankingTaxa(loteria, situacao));
 
+  let avisoPdf = $state<{ erro: boolean; texto: string } | null>(null);
+
+  /** Gera o PDF da tabela no aparelho e o entrega como download. */
+  function baixarPdf(): void {
+    if (visao.tipo !== 'conteudo') return;
+    const geradoEm = new Date();
+    const nome = nomeDoArquivoRankingTaxa(loteria, geradoEm);
+    let ok = false;
+    try {
+      const bytes = gerarPdfRankingTaxa({
+        nomeLoteria: visao.nomeLoteria,
+        subtitulo: visao.subtitulo,
+        perfilJanela: visao.perfilJanela,
+        taxaAcaso: visao.taxaAcaso,
+        linhas: visao.linhas,
+        geradoEm,
+      });
+      ok = baixarBytes(nome, bytes, 'application/pdf');
+    } catch {
+      ok = false;
+    }
+    avisoPdf = ok
+      ? { erro: false, texto: t.pdf.baixado(nome) }
+      : { erro: true, texto: t.pdf.falhou };
+  }
+
   /**
    * Só aqui o ranking é pedido (a abertura do app baixa apenas index + ultimo). Mostra o cache
    * na hora e só depois sincroniza; respostas de uma loteria antiga são descartadas.
@@ -74,6 +102,7 @@
   function trocarLoteria(slug: Slug): void {
     if (slug === loteria) return;
     loteria = slug;
+    avisoPdf = null;
     gravarLoteriaGuardada(slug);
     // replaceState: não polui o histórico nem dispara hashchange.
     history.replaceState(history.state, '', hashDoRankingTaxa(slug, janelaDoHash(location.hash)));
@@ -199,6 +228,16 @@
           </div>
         {/each}
       </div>
+
+      <div class="acoes">
+        <button type="button" class="botao" onclick={baixarPdf} data-baixar-pdf>
+          <Icone nome="baixar" tamanho={1.125} />
+          {t.pdf.botao}
+        </button>
+      </div>
+      {#if avisoPdf}
+        <p class="discreto" role={avisoPdf.erro ? 'alert' : 'status'}>{avisoPdf.texto}</p>
+      {/if}
 
       <Cartao variante="contorno" titulo={t.legenda.titulo}>
         <ul class="legenda" data-legenda>

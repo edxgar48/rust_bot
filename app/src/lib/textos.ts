@@ -504,6 +504,26 @@ export const textos = {
       formato:
         'Notas mostradas com 4 casas decimais. As posições usam o valor completo do arquivo: notas iguais na tela (A ou B) podem ter posições diferentes.',
     },
+    // PDF da tabela, para imprimir e guardar.
+    pdf: {
+      botao: 'Baixar PDF da tabela',
+      baixado: (arquivo: string) => `PDF salvo: ${arquivo}.`,
+      falhou: 'Não foi possível gerar o PDF neste aparelho.',
+      titulo: (loteria: string) => `Taxa histórica · ${loteria}`,
+      geradoEm: (data: string) => `Gerado em ${data}`,
+      colunas: {
+        dezena: 'Dezena',
+        posicaoA: 'Pos. A',
+        notaA: 'Nota A',
+        diferenca: 'Dif. acaso',
+        indice: 'No índice',
+        posicaoB: 'Pos. B',
+        notaB: 'Nota B (exp.)',
+      },
+      aviso:
+        'A taxa histórica descreve o passado e não prevê o sorteio. Cada sorteio é independente.',
+      pagina: (atual: number, total: number) => `Página ${atual} de ${total}`,
+    },
     ordemAviso:
       'Esta tabela descreve o passado. Ela não indica que dezena tem mais chance no próximo concurso: o esperado de qualquer ranking feito com essas taxas é não superar o acaso.',
   },
